@@ -1,0 +1,123 @@
+import { openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
+
+const DATABASE_NAME = 'studyappplanner.db';
+
+const SCHEMA = `
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE IF NOT EXISTS profiles (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  full_name TEXT NOT NULL,
+  email TEXT,
+  student_number TEXT UNIQUE,
+  school TEXT,
+  program TEXT,
+  year_level INTEGER CHECK (year_level IS NULL OR year_level > 0),
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS subjects (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  code TEXT,
+  instructor TEXT,
+  semester TEXT,
+  academic_year TEXT,
+  color TEXT,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE (profile_id, code)
+);
+
+CREATE TABLE IF NOT EXISTS class_schedules (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  subject_id INTEGER NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+  weekday INTEGER NOT NULL CHECK (weekday BETWEEN 0 AND 6),
+  start_time TEXT NOT NULL,
+  end_time TEXT NOT NULL,
+  location TEXT,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS assignments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  subject_id INTEGER NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  description TEXT,
+  assignment_type TEXT,
+  due_at TEXT,
+  status TEXT NOT NULL DEFAULT 'pending'
+    CHECK (status IN ('pending', 'in_progress', 'completed')),
+  priority TEXT NOT NULL DEFAULT 'normal'
+    CHECK (priority IN ('low', 'normal', 'high')),
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS study_notes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  subject_id INTEGER REFERENCES subjects(id) ON DELETE SET NULL,
+  title TEXT NOT NULL,
+  content TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS academic_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  subject_id INTEGER REFERENCES subjects(id) ON DELETE SET NULL,
+  title TEXT NOT NULL,
+  event_type TEXT NOT NULL,
+  description TEXT,
+  starts_at TEXT NOT NULL,
+  ends_at TEXT,
+  location TEXT,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS reminders (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  assignment_id INTEGER REFERENCES assignments(id) ON DELETE CASCADE,
+  academic_event_id INTEGER REFERENCES academic_events(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  message TEXT,
+  scheduled_at TEXT NOT NULL,
+  notification_id TEXT,
+  is_dismissed INTEGER NOT NULL DEFAULT 0 CHECK (is_dismissed IN (0, 1)),
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_subjects_profile_id
+  ON subjects(profile_id);
+CREATE INDEX IF NOT EXISTS idx_class_schedules_subject_weekday
+  ON class_schedules(subject_id, weekday);
+CREATE INDEX IF NOT EXISTS idx_assignments_subject_due_at
+  ON assignments(subject_id, due_at);
+CREATE INDEX IF NOT EXISTS idx_study_notes_subject_id
+  ON study_notes(subject_id);
+CREATE INDEX IF NOT EXISTS idx_academic_events_starts_at
+  ON academic_events(starts_at);
+CREATE INDEX IF NOT EXISTS idx_reminders_scheduled_at
+  ON reminders(scheduled_at);
+`;
+
+let databasePromise: Promise<SQLiteDatabase> | undefined;
+
+export function initializeDatabase(): Promise<SQLiteDatabase> {
+  if (!databasePromise) {
+    databasePromise = openDatabaseAsync(DATABASE_NAME)
+      .then(async (database) => {
+        await database.execAsync(SCHEMA);
+        return database;
+      })
+      .catch((error: unknown) => {
+        databasePromise = undefined;
+        throw error;
+      });
+  }
+
+  return databasePromise;
+}
