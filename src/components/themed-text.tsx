@@ -1,5 +1,7 @@
+import { useContext } from 'react';
 import { Platform, StyleSheet, Text, type TextProps } from 'react-native';
 
+import { BoxTextColorContext } from '@/contexts/appearance-context';
 import { Fonts, ThemeColor } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
@@ -10,8 +12,15 @@ export type ThemedTextProps = TextProps & {
 
 export function ThemedText({ style, type = 'default', themeColor, ...rest }: ThemedTextProps) {
   const theme = useTheme();
+  const boxTextColor = useContext(BoxTextColorContext);
+  const typeStyle = boxTextColor ? { ...styles[type], color: boxTextColor } : styles[type];
 
-  return <Text style={[{ color: theme[themeColor ?? 'text'] }, styles[type], style]} {...rest} />;
+  return (
+    <Text
+      style={[{ color: boxTextColor ?? theme[themeColor ?? 'text'] }, typeStyle, style]}
+      {...rest}
+    />
+  );
 }
 
 const styles = StyleSheet.create({
