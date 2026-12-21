@@ -1,4 +1,5 @@
 import { Image } from 'expo-image';
+import { Link } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { Platform, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,6 +10,7 @@ import { ThemedView } from '@/components/themed-view';
 import { Collapsible } from '@/components/ui/collapsible';
 import { WebBadge } from '@/components/web-badge';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+import { useAppearance } from '@/contexts/appearance-context';
 import { useTheme } from '@/hooks/use-theme';
 
 export default function TabTwoScreen() {
@@ -18,6 +20,7 @@ export default function TabTwoScreen() {
     bottom: safeAreaInsets.bottom + BottomTabInset + Spacing.three,
   };
   const theme = useTheme();
+  const appearance = useAppearance();
 
   const contentPlatformStyle = Platform.select({
     android: {
@@ -34,7 +37,7 @@ export default function TabTwoScreen() {
 
   return (
     <ScrollView
-      style={[styles.scrollView, { backgroundColor: theme.background }]}
+      style={[styles.scrollView, { backgroundColor: appearance.backgroundColor }]}
       contentInset={insets}
       contentContainerStyle={[styles.contentContainer, contentPlatformStyle]}>
       <ThemedView style={styles.container}>
@@ -56,6 +59,22 @@ export default function TabTwoScreen() {
               </ThemedView>
             </Pressable>
           </ExternalLink>
+
+          <Link href="/setting" asChild>
+            <Pressable
+              accessibilityLabel="Open appearance settings"
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.appearanceButton, pressed && styles.pressed]}>
+              <ThemedView type="backgroundElement" style={styles.linkButton}>
+                <SymbolView
+                  name={{ ios: 'gearshape.fill', android: 'settings', web: 'settings' }}
+                  size={14}
+                  tintColor={appearance.boxTextColor}
+                />
+                <ThemedText type="smallBold">Appearance</ThemedText>
+              </ThemedView>
+            </Pressable>
+          </Link>
         </ThemedView>
 
         <ThemedView style={styles.sectionsWrapper}>
@@ -142,6 +161,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: Spacing.four,
     paddingVertical: Spacing.six,
+  },
+  appearanceButton: {
+    alignSelf: 'center',
+    marginTop: Spacing.three,
   },
   centerText: {
     textAlign: 'center',

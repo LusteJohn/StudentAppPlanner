@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { profileRouter } from '@/backend/profile/router';
 import type { StudentProfile } from '@/backend/profile/profileModel';
+import { useAppearance } from '@/contexts/appearance-context';
 
 const COLORS = {
   light: {
@@ -49,6 +50,7 @@ function getErrorMessage(error: unknown): string {
 export default function HomeScreen() {
   const isDark = useColorScheme() === 'dark';
   const colors = COLORS[isDark ? 'dark' : 'light'];
+  const appearance = useAppearance();
   const [profile, setProfile] = useState<StudentProfile | null>(null);
   const [profileCount, setProfileCount] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -77,7 +79,7 @@ export default function HomeScreen() {
   const firstName = profile?.full_name.trim().split(/\s+/)[0];
 
   return (
-    <View style={[styles.root, { backgroundColor: colors.background }]}>
+    <View style={[styles.root, { backgroundColor: appearance.backgroundColor }]}>
       <SafeAreaView edges={['top']} style={styles.safeArea}>
         <ScrollView
           contentContainerStyle={styles.content}
@@ -102,7 +104,7 @@ export default function HomeScreen() {
                   styles.headerAction,
                   { backgroundColor: colors.surface },
                 ])}>
-                <Text style={[styles.headerActionText, { color: colors.text }]}>✦</Text>
+                <Text style={[styles.headerActionText, { color: appearance.boxTextColor }]}>✦</Text>
               </Pressable>
             </Link>
           </View>
@@ -132,19 +134,23 @@ export default function HomeScreen() {
               <View style={[styles.statIcon, { backgroundColor: colors.orangeSoft }]}>
                 <Text style={[styles.statEmoji, { color: colors.orange }]}>✎</Text>
               </View>
-              <Text style={[styles.statValue, { color: colors.text }]}>
+              <Text style={[styles.statValue, { color: appearance.boxTextColor }]}>
                 {profileCount === null ? '—' : profileCount}
               </Text>
-              <Text style={[styles.statLabel, { color: colors.muted }]}>Student profiles</Text>
+              <Text style={[styles.statLabel, { color: appearance.boxTextColor }]}>
+                Student profiles
+              </Text>
             </View>
             <View style={[styles.statCard, { backgroundColor: colors.surface }]}>
               <View style={[styles.statIcon, { backgroundColor: colors.lavenderSoft }]}>
                 <Text style={[styles.statEmoji, { color: colors.lavender }]}>✦</Text>
               </View>
-              <Text style={[styles.statValue, { color: colors.text, fontSize: 17 }]}>
+              <Text style={[styles.statValue, { color: appearance.boxTextColor, fontSize: 17 }]}>
                 {profile ? 'Ready' : 'Start here'}
               </Text>
-              <Text style={[styles.statLabel, { color: colors.muted }]}>Your study space</Text>
+              <Text style={[styles.statLabel, { color: appearance.boxTextColor }]}>
+                Your study space
+              </Text>
             </View>
           </View>
 
@@ -160,25 +166,29 @@ export default function HomeScreen() {
 
           {error && (
             <View style={[styles.errorBox, { backgroundColor: colors.orangeSoft }]}>
-              <Text style={[styles.errorText, { color: colors.text }]}>{error}</Text>
+              <Text style={[styles.errorText, { color: appearance.boxTextColor }]}>{error}</Text>
             </View>
           )}
 
           <Link href="/profile" asChild>
             <Pressable
               accessibilityRole="button"
-              style={StyleSheet.flatten([styles.actionCard, { backgroundColor: colors.dark }])}>
+              style={StyleSheet.flatten([styles.actionCard, { backgroundColor: colors.surface }])}>
               <View style={styles.actionIcon}>
                 <Text style={styles.actionEmoji}>◉</Text>
               </View>
               <View style={styles.actionCopy}>
-                <Text style={styles.actionEyebrow}>YOUR DETAILS</Text>
-                <Text style={styles.actionTitle}>Student profile</Text>
-                <Text style={styles.actionDescription}>
+                <Text style={[styles.actionEyebrow, { color: appearance.boxTextColor }]}>
+                  YOUR DETAILS
+                </Text>
+                <Text style={[styles.actionTitle, { color: appearance.boxTextColor }]}>
+                  Student profile
+                </Text>
+                <Text style={[styles.actionDescription, { color: appearance.boxTextColor }]}>
                   Add your school, program, and year level.
                 </Text>
               </View>
-              <Text style={styles.actionArrow}>↗</Text>
+              <Text style={[styles.actionArrow, { color: appearance.boxTextColor }]}>↗</Text>
             </Pressable>
           </Link>
 
@@ -194,13 +204,17 @@ export default function HomeScreen() {
                 <Text style={[styles.actionEmoji, { color: colors.lavender }]}>▤</Text>
               </View>
               <View style={styles.actionCopy}>
-                <Text style={[styles.actionEyebrow, { color: colors.lavender }]}>GET ORGANIZED</Text>
-                <Text style={[styles.actionTitle, { color: colors.text }]}>Explore your planner</Text>
-                <Text style={[styles.actionDescription, { color: colors.muted }]}>
+                <Text style={[styles.actionEyebrow, { color: appearance.boxTextColor }]}>
+                  GET ORGANIZED
+                </Text>
+                <Text style={[styles.actionTitle, { color: appearance.boxTextColor }]}>
+                  Explore your planner
+                </Text>
+                <Text style={[styles.actionDescription, { color: appearance.boxTextColor }]}>
                   Find tips for building a study routine.
                 </Text>
               </View>
-              <Text style={[styles.actionArrow, { color: colors.text }]}>↗</Text>
+              <Text style={[styles.actionArrow, { color: appearance.boxTextColor }]}>↗</Text>
             </Pressable>
           </Link>
         </ScrollView>
