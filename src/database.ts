@@ -1,4 +1,9 @@
-import { openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
+import { Platform } from 'react-native';
+import { configureWeb, openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
+
+if (Platform.OS === 'web') {
+  configureWeb({});
+}
 
 const DATABASE_NAME = 'studyappplanner.db';
 
