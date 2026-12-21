@@ -1,0 +1,999 @@
+import { useCallback, useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  useColorScheme,
+  type TextInputProps,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { profileRouter } from '@/backend/profile/router';
+import type { StudentProfile, StudentProfileInput } from '@/backend/profile/profileModel';
+
+type ProfileForm = {
+  full_name: string;
+  email: string;
+  student_number: string;
+  school: string;
+  program: string;
+  year_level: string;
+};
+
+const EMPTY_FORM: ProfileForm = {
+  full_name: '',
+  email: '',
+  student_number: '',
+  school: '',
+  program: '',
+  year_level: '',
+};
+
+const COLORS = {
+  light: {
+    background: '#F6EBDD',
+    surface: '#FFFDF9',
+    surfaceAlt: '#F8F3ED',
+    text: '#242329',
+    muted: '#77747B',
+    border: '#EAE1D8',
+    lavender: '#8583DF',
+    lavenderSoft: '#EBEAFB',
+    orange: '#EF985C',
+    orangeSoft: '#FFF0E4',
+    dark: '#282A30',
+    danger: '#B8423C',
+    dangerSoft: '#FDECEA',
+  },
+  dark: {
+    background: '#18191D',
+    surface: '#24252B',
+    surfaceAlt: '#2D2E35',
+    text: '#F5F1EC',
+    muted: '#B1ADB5',
+    border: '#3A3B43',
+    lavender: '#A5A3FF',
+    lavenderSoft: '#34334F',
+    orange: '#F0A36D',
+    orangeSoft: '#44352D',
+    dark: '#111216',
+    danger: '#FF9A91',
+    dangerSoft: '#482C2C',
+  },
+} as const;
+
+function initials(name: string): string {
+  return name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? '')
+    .join('');
+}
+
+function getErrorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : 'Something went wrong. Please try again.';
+}
+
+function FormField({
+  label,
+  value,
+  onChangeText,
+  placeholder,
+  keyboardType,
+  autoCapitalize = 'words',
+}: {
+  label: string;
+  value: string;
+  onChangeText: (value: string) => void;
+  placeholder: string;
+  keyboardType?: TextInputProps['keyboardType'];
+  autoCapitalize?: TextInputProps['autoCapitalize'];
+}) {
+  const isDark = useColorScheme() === 'dark';
+  const colors = COLORS[isDark ? 'dark' : 'light'];
+
+  return (
+    <View style={styles.field}>
+      <Text style={[styles.fieldLabel, { color: colors.muted }]}>{label}</Text>
+      <TextInput
+        accessibilityLabel={label}
+        autoCapitalize={autoCapitalize}
+        keyboardType={keyboardType}
+        onChangeText={onChangeText}
+        placeholder={placeholder}
+        placeholderTextColor={colors.muted}
+        style={[
+          styles.input,
+          {
+            backgroundColor: colors.surfaceAlt,
+            borderColor: colors.border,
+            color: colors.text,
+          },
+        ]}
+        value={value}
+      />
+    </View>
+  );
+}
+
+export default function ProfileScreen() {
+  const isDark = useColorScheme() === 'dark';
+  const colors = COLORS[isDark ? 'dark' : 'light'];
+  const [profiles, setProfiles] = useState<StudentProfile[]>([]);
+  const [form, setForm] = useState<ProfileForm>(EMPTY_FORM);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [showForm, setShowForm] = useState(false);
+  const [pendingDeleteId, setPendingDeleteId] = useState<number | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadProfiles = useCallback(async () => {
+    setError(null);
+    try {
+      setProfiles(await profileRouter.list());
+    } catch (loadError: unknown) {
+      setError(getErrorMessage(loadError));
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    profileRouter
+      .list()
+      .then((loadedProfiles) => {
+        if (active) {
+          setProfiles(loadedProfiles);
+        }
+      })
+      .catch((loadError: unknown) => {
+        if (active) {
+          setError(getErrorMessage(loadError));
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const openNewProfile = () => {
+    setForm(EMPTY_FORM);
+    setEditingId(null);
+    setShowForm(true);
+    setError(null);
+  };
+
+  const openEditProfile = (profile: StudentProfile) => {
+    setForm({
+      full_name: profile.full_name,
+      email: profile.email ?? '',
+      student_number: profile.student_number ?? '',
+      school: profile.school ?? '',
+      program: profile.program ?? '',
+      year_level: profile.year_level?.toString() ?? '',
+    });
+    setEditingId(profile.id);
+    setShowForm(true);
+    setError(null);
+  };
+
+  const closeForm = () => {
+    setShowForm(false);
+    setEditingId(null);
+    setForm(EMPTY_FORM);
+  };
+
+  const saveProfile = async () => {
+    const yearLevel = form.year_level.trim();
+    const input: StudentProfileInput = {
+      full_name: form.full_name,
+      email: form.email,
+      student_number: form.student_number,
+      school: form.school,
+      program: form.program,
+      year_level: yearLevel ? Number(yearLevel) : null,
+    };
+
+    setBusy(true);
+    setError(null);
+    try {
+      if (editingId === null) {
+        await profileRouter.create(input);
+      } else {
+        await profileRouter.update(editingId, input);
+      }
+      closeForm();
+      await loadProfiles();
+    } catch (saveError: unknown) {
+      setError(getErrorMessage(saveError));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const deleteProfile = async (id: number) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await profileRouter.delete(id);
+      setPendingDeleteId(null);
+      await loadProfiles();
+    } catch (deleteError: unknown) {
+      setError(getErrorMessage(deleteError));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <View style={[styles.root, { backgroundColor: colors.background }]}>
+      <SafeAreaView edges={['top']} style={styles.safeArea}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={styles.flex}>
+          <ScrollView
+            contentContainerStyle={styles.content}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}>
+            <View style={styles.header}>
+              <View style={[styles.avatar, { backgroundColor: colors.lavenderSoft }]}>
+                <Text style={[styles.avatarText, { color: colors.lavender }]}>
+                  {profiles[0] ? initials(profiles[0].full_name) : 'SP'}
+                </Text>
+              </View>
+              <View style={styles.headerCopy}>
+                <Text style={[styles.eyebrow, { color: colors.muted }]}>STUDY PLANNER</Text>
+                <Text style={[styles.greeting, { color: colors.text }]}>
+                  {profiles[0] ? `Hello, ${profiles[0].full_name.split(' ')[0]}` : 'Your profile'}
+                </Text>
+              </View>
+              <View style={[styles.headerBadge, { backgroundColor: colors.surface }]}>
+                <Text style={styles.headerBadgeEmoji}>✦</Text>
+              </View>
+            </View>
+
+            <View style={[styles.hero, { backgroundColor: colors.lavender }]}>
+              <View style={styles.heroAccent} />
+              <Text style={styles.heroEyebrow}>MAKE IT YOURS</Text>
+              <Text style={styles.heroTitle}>Your student{'\n'}story starts here.</Text>
+              <Text style={styles.heroDescription}>
+                Keep your academic details together and ready for the semester.
+              </Text>
+              <View style={styles.heroBottom}>
+                <View style={styles.heroPill}>
+                  <Text style={styles.heroPillText}>
+                    {profiles.length} {profiles.length === 1 ? 'profile' : 'profiles'}
+                  </Text>
+                </View>
+                <Text style={styles.heroStar}>✦</Text>
+              </View>
+            </View>
+
+            <View style={styles.sectionHeader}>
+              <View>
+                <Text style={[styles.sectionTitle, { color: colors.text }]}>Student profiles</Text>
+                <Text style={[styles.sectionCaption, { color: colors.muted }]}>
+                  Personal and academic details
+                </Text>
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                disabled={busy}
+                onPress={openNewProfile}
+                style={({ pressed }) => [
+                  styles.addButton,
+                  { backgroundColor: colors.dark },
+                  pressed && styles.pressed,
+                  busy && styles.disabled,
+                ]}>
+                <Text style={styles.addButtonMark}>+</Text>
+                <Text style={styles.addButtonText}>Add</Text>
+              </Pressable>
+            </View>
+
+            {error && (
+              <View
+                accessibilityRole="alert"
+                style={[styles.errorBox, { backgroundColor: colors.dangerSoft }]}>
+                <Text style={[styles.errorText, { color: colors.danger }]}>{error}</Text>
+              </View>
+            )}
+
+            {loading ? (
+              <View style={styles.loading}>
+                <ActivityIndicator color={colors.lavender} />
+                <Text style={[styles.loadingText, { color: colors.muted }]}>
+                  Loading profiles…
+                </Text>
+              </View>
+            ) : profiles.length === 0 ? (
+              <View style={[styles.emptyCard, { backgroundColor: colors.surface }]}>
+                <View style={[styles.emptyIcon, { backgroundColor: colors.orangeSoft }]}>
+                  <Text style={styles.emptyEmoji}>✎</Text>
+                </View>
+                <Text style={[styles.emptyTitle, { color: colors.text }]}>A little about you</Text>
+                <Text style={[styles.emptyText, { color: colors.muted }]}>
+                  Add your student details to make this planner feel like yours.
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={openNewProfile}
+                  style={({ pressed }) => [
+                    styles.emptyButton,
+                    { backgroundColor: colors.orange },
+                    pressed && styles.pressed,
+                  ]}>
+                  <Text style={styles.emptyButtonText}>Create your profile</Text>
+                </Pressable>
+              </View>
+            ) : (
+              <View style={styles.profileList}>
+                {profiles.map((profile) => (
+                  <View
+                    key={profile.id}
+                    style={[styles.profileCard, { backgroundColor: colors.surface }]}>
+                    <View style={styles.profileTop}>
+                      <View
+                        style={[
+                          styles.profileAvatar,
+                          { backgroundColor: profile.id % 2 ? colors.orangeSoft : colors.lavenderSoft },
+                        ]}>
+                        <Text
+                          style={[
+                            styles.profileAvatarText,
+                            { color: profile.id % 2 ? colors.orange : colors.lavender },
+                          ]}>
+                          {initials(profile.full_name)}
+                        </Text>
+                      </View>
+                      <View style={styles.profileIdentity}>
+                        <Text style={[styles.profileName, { color: colors.text }]}>
+                          {profile.full_name}
+                        </Text>
+                        <Text style={[styles.profileSubheading, { color: colors.muted }]}>
+                          {profile.program || 'Student'} ·{' '}
+                          {profile.year_level ? `Year ${profile.year_level}` : 'Year level not set'}
+                        </Text>
+                      </View>
+                      <View style={[styles.profileMarker, { backgroundColor: colors.orangeSoft }]}>
+                        <Text style={[styles.profileMarkerText, { color: colors.orange }]}>✦</Text>
+                      </View>
+                    </View>
+
+                    <View style={[styles.divider, { backgroundColor: colors.border }]} />
+
+                    <View style={styles.details}>
+                      {[
+                        ['Student number', profile.student_number],
+                        ['School', profile.school],
+                        ['Email', profile.email],
+                      ]
+                        .filter((item): item is [string, string] => Boolean(item[1]))
+                        .map(([label, value]) => (
+                          <View key={label} style={styles.detailRow}>
+                            <Text style={[styles.detailLabel, { color: colors.muted }]}>{label}</Text>
+                            <Text style={[styles.detailValue, { color: colors.text }]} numberOfLines={1}>
+                              {value}
+                            </Text>
+                          </View>
+                        ))}
+                      {!profile.student_number && !profile.school && !profile.email && (
+                        <Text style={[styles.noDetails, { color: colors.muted }]}>
+                          Add a school, student number, or email to complete this profile.
+                        </Text>
+                      )}
+                    </View>
+
+                    {pendingDeleteId === profile.id ? (
+                      <View style={[styles.deleteConfirm, { backgroundColor: colors.dangerSoft }]}>
+                        <Text style={[styles.deletePrompt, { color: colors.danger }]}>
+                          Delete this profile?
+                        </Text>
+                        <View style={styles.confirmActions}>
+                          <Pressable
+                            accessibilityRole="button"
+                            disabled={busy}
+                            onPress={() => setPendingDeleteId(null)}
+                            style={styles.cancelDelete}>
+                            <Text style={[styles.cancelDeleteText, { color: colors.text }]}>Keep</Text>
+                          </Pressable>
+                          <Pressable
+                            accessibilityRole="button"
+                            disabled={busy}
+                            onPress={() => void deleteProfile(profile.id)}
+                            style={[styles.confirmDelete, { backgroundColor: colors.danger }]}>
+                            <Text style={styles.confirmDeleteText}>
+                              {busy ? 'Deleting…' : 'Delete'}
+                            </Text>
+                          </Pressable>
+                        </View>
+                      </View>
+                    ) : (
+                      <View style={styles.actions}>
+                        <Pressable
+                          accessibilityRole="button"
+                          disabled={busy}
+                          onPress={() => openEditProfile(profile)}
+                          style={({ pressed }) => [
+                            styles.editButton,
+                            { backgroundColor: colors.lavenderSoft },
+                            pressed && styles.pressed,
+                          ]}>
+                          <Text style={[styles.editButtonText, { color: colors.lavender }]}>
+                            Edit profile
+                          </Text>
+                        </Pressable>
+                        <Pressable
+                          accessibilityRole="button"
+                          disabled={busy}
+                          onPress={() => setPendingDeleteId(profile.id)}
+                          style={({ pressed }) => [styles.deleteButton, pressed && styles.pressed]}>
+                          <Text style={[styles.deleteButtonText, { color: colors.danger }]}>
+                            Delete
+                          </Text>
+                        </Pressable>
+                      </View>
+                    )}
+                  </View>
+                ))}
+              </View>
+            )}
+
+            {showForm && (
+              <View style={[styles.formCard, { backgroundColor: colors.surface }]}>
+                <View style={styles.formHeading}>
+                  <View>
+                    <Text style={[styles.formTitle, { color: colors.text }]}>
+                      {editingId === null ? 'Create a profile' : 'Edit profile'}
+                    </Text>
+                    <Text style={[styles.formCaption, { color: colors.muted }]}>
+                      Name is the only required field.
+                    </Text>
+                  </View>
+                  <Pressable
+                    accessibilityLabel="Close profile form"
+                    accessibilityRole="button"
+                    disabled={busy}
+                    onPress={closeForm}
+                    style={[styles.closeButton, { backgroundColor: colors.surfaceAlt }]}>
+                    <Text style={[styles.closeButtonText, { color: colors.muted }]}>×</Text>
+                  </Pressable>
+                </View>
+
+                <FormField
+                  label="Full name"
+                  onChangeText={(full_name) => setForm((current) => ({ ...current, full_name }))}
+                  placeholder="e.g. Alex Rivera"
+                  value={form.full_name}
+                />
+                <FormField
+                  autoCapitalize="none"
+                  keyboardType="email-address"
+                  label="Email"
+                  onChangeText={(email) => setForm((current) => ({ ...current, email }))}
+                  placeholder="you@example.com"
+                  value={form.email}
+                />
+                <FormField
+                  autoCapitalize="characters"
+                  label="Student number"
+                  onChangeText={(student_number) =>
+                    setForm((current) => ({ ...current, student_number }))
+                  }
+                  placeholder="Your student ID"
+                  value={form.student_number}
+                />
+                <FormField
+                  label="School"
+                  onChangeText={(school) => setForm((current) => ({ ...current, school }))}
+                  placeholder="School or university"
+                  value={form.school}
+                />
+                <View style={styles.formRow}>
+                  <View style={styles.formColumn}>
+                    <FormField
+                      label="Program"
+                      onChangeText={(program) => setForm((current) => ({ ...current, program }))}
+                      placeholder="e.g. Computer Science"
+                      value={form.program}
+                    />
+                  </View>
+                  <View style={styles.formColumn}>
+                    <FormField
+                      keyboardType="number-pad"
+                      label="Year level"
+                      onChangeText={(year_level) =>
+                        setForm((current) => ({ ...current, year_level }))
+                      }
+                      placeholder="e.g. 1"
+                      value={form.year_level}
+                    />
+                  </View>
+                </View>
+
+                <View style={styles.formActions}>
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={busy}
+                    onPress={closeForm}
+                    style={[styles.formCancel, { borderColor: colors.border }]}>
+                    <Text style={[styles.formCancelText, { color: colors.text }]}>Cancel</Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={busy}
+                    onPress={() => void saveProfile()}
+                    style={({ pressed }) => [
+                      styles.formSave,
+                      { backgroundColor: colors.dark },
+                      pressed && styles.pressed,
+                      busy && styles.disabled,
+                    ]}>
+                    {busy ? (
+                      <ActivityIndicator color="#FFFFFF" />
+                    ) : (
+                      <Text style={styles.formSaveText}>
+                        {editingId === null ? 'Save profile' : 'Save changes'}
+                      </Text>
+                    )}
+                  </Pressable>
+                </View>
+              </View>
+            )}
+
+            <Text style={[styles.footerNote, { color: colors.muted }]}>
+              Your profile is saved on this device.
+            </Text>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </SafeAreaView>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+  },
+  safeArea: {
+    flex: 1,
+  },
+  flex: {
+    flex: 1,
+  },
+  content: {
+    alignSelf: 'center',
+    gap: 24,
+    maxWidth: 620,
+    paddingBottom: 110,
+    paddingHorizontal: 22,
+    paddingTop: 16,
+    width: '100%',
+  },
+  header: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 12,
+  },
+  avatar: {
+    alignItems: 'center',
+    borderRadius: 24,
+    height: 48,
+    justifyContent: 'center',
+    width: 48,
+  },
+  avatarText: {
+    fontSize: 15,
+    fontWeight: '800',
+  },
+  headerCopy: {
+    flex: 1,
+    gap: 2,
+  },
+  eyebrow: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 1.4,
+  },
+  greeting: {
+    fontSize: 19,
+    fontWeight: '800',
+  },
+  headerBadge: {
+    alignItems: 'center',
+    borderRadius: 22,
+    height: 44,
+    justifyContent: 'center',
+    width: 44,
+  },
+  headerBadgeEmoji: {
+    color: '#EF985C',
+    fontSize: 21,
+  },
+  hero: {
+    borderRadius: 28,
+    minHeight: 224,
+    overflow: 'hidden',
+    padding: 24,
+  },
+  heroAccent: {
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    borderRadius: 90,
+    height: 180,
+    position: 'absolute',
+    right: -44,
+    top: -60,
+    width: 180,
+  },
+  heroEyebrow: {
+    color: '#EAE9FF',
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 1.4,
+  },
+  heroTitle: {
+    color: '#FFFFFF',
+    fontSize: 29,
+    fontWeight: '800',
+    letterSpacing: -0.5,
+    lineHeight: 34,
+    marginTop: 12,
+  },
+  heroDescription: {
+    color: '#F0EFFF',
+    fontSize: 13,
+    lineHeight: 19,
+    marginTop: 8,
+    maxWidth: 250,
+  },
+  heroBottom: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: 18,
+  },
+  heroPill: {
+    backgroundColor: 'rgba(35,36,49,0.78)',
+    borderRadius: 18,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+  },
+  heroPillText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  heroStar: {
+    color: '#FFE09C',
+    fontSize: 25,
+    marginRight: 4,
+  },
+  sectionHeader: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: 2,
+  },
+  sectionTitle: {
+    fontSize: 21,
+    fontWeight: '800',
+    letterSpacing: -0.3,
+  },
+  sectionCaption: {
+    fontSize: 12,
+    marginTop: 3,
+  },
+  addButton: {
+    alignItems: 'center',
+    borderRadius: 17,
+    flexDirection: 'row',
+    gap: 6,
+    paddingHorizontal: 15,
+    paddingVertical: 11,
+  },
+  addButtonMark: {
+    color: '#FFFFFF',
+    fontSize: 18,
+    fontWeight: '500',
+    lineHeight: 19,
+  },
+  addButtonText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  pressed: {
+    opacity: 0.78,
+  },
+  disabled: {
+    opacity: 0.5,
+  },
+  errorBox: {
+    borderRadius: 15,
+    paddingHorizontal: 15,
+    paddingVertical: 12,
+  },
+  errorText: {
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  loading: {
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 44,
+  },
+  loadingText: {
+    fontSize: 13,
+  },
+  emptyCard: {
+    alignItems: 'center',
+    borderRadius: 24,
+    paddingHorizontal: 24,
+    paddingVertical: 30,
+  },
+  emptyIcon: {
+    alignItems: 'center',
+    borderRadius: 23,
+    height: 46,
+    justifyContent: 'center',
+    width: 46,
+  },
+  emptyEmoji: {
+    color: '#EF985C',
+    fontSize: 24,
+  },
+  emptyTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    marginTop: 14,
+  },
+  emptyText: {
+    fontSize: 13,
+    lineHeight: 19,
+    marginTop: 6,
+    maxWidth: 280,
+    textAlign: 'center',
+  },
+  emptyButton: {
+    borderRadius: 17,
+    marginTop: 18,
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+  },
+  emptyButtonText: {
+    color: '#25252B',
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  profileList: {
+    gap: 14,
+  },
+  profileCard: {
+    borderRadius: 23,
+    padding: 18,
+  },
+  profileTop: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 12,
+  },
+  profileAvatar: {
+    alignItems: 'center',
+    borderRadius: 21,
+    height: 42,
+    justifyContent: 'center',
+    width: 42,
+  },
+  profileAvatarText: {
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  profileIdentity: {
+    flex: 1,
+  },
+  profileName: {
+    fontSize: 16,
+    fontWeight: '800',
+  },
+  profileSubheading: {
+    fontSize: 11,
+    marginTop: 3,
+  },
+  profileMarker: {
+    alignItems: 'center',
+    borderRadius: 15,
+    height: 30,
+    justifyContent: 'center',
+    width: 30,
+  },
+  profileMarkerText: {
+    fontSize: 16,
+  },
+  divider: {
+    height: StyleSheet.hairlineWidth,
+    marginVertical: 15,
+  },
+  details: {
+    gap: 10,
+  },
+  detailRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 12,
+    justifyContent: 'space-between',
+  },
+  detailLabel: {
+    fontSize: 11,
+  },
+  detailValue: {
+    flexShrink: 1,
+    fontSize: 12,
+    fontWeight: '600',
+    textAlign: 'right',
+  },
+  noDetails: {
+    fontSize: 12,
+    lineHeight: 18,
+  },
+  actions: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 17,
+  },
+  editButton: {
+    alignItems: 'center',
+    borderRadius: 14,
+    flex: 1,
+    paddingVertical: 11,
+  },
+  editButtonText: {
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  deleteButton: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+  },
+  deleteButtonText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  deleteConfirm: {
+    alignItems: 'center',
+    borderRadius: 15,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: 16,
+    padding: 12,
+  },
+  deletePrompt: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  confirmActions: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  cancelDelete: {
+    justifyContent: 'center',
+    paddingHorizontal: 9,
+    paddingVertical: 8,
+  },
+  cancelDeleteText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  confirmDelete: {
+    borderRadius: 11,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+  },
+  confirmDeleteText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  formCard: {
+    borderRadius: 24,
+    gap: 14,
+    padding: 18,
+  },
+  formHeading: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 2,
+  },
+  formTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+  },
+  formCaption: {
+    fontSize: 11,
+    marginTop: 3,
+  },
+  closeButton: {
+    alignItems: 'center',
+    borderRadius: 14,
+    height: 30,
+    justifyContent: 'center',
+    width: 30,
+  },
+  closeButtonText: {
+    fontSize: 21,
+    lineHeight: 24,
+  },
+  field: {
+    flex: 1,
+    gap: 6,
+  },
+  fieldLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  input: {
+    borderRadius: 13,
+    borderWidth: 1,
+    fontSize: 13,
+    minHeight: 45,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  formRow: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  formColumn: {
+    flex: 1,
+  },
+  formActions: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 3,
+  },
+  formCancel: {
+    alignItems: 'center',
+    borderRadius: 15,
+    borderWidth: 1,
+    justifyContent: 'center',
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+  },
+  formCancelText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  formSave: {
+    alignItems: 'center',
+    borderRadius: 15,
+    flex: 1,
+    justifyContent: 'center',
+    minHeight: 44,
+    paddingHorizontal: 15,
+    paddingVertical: 12,
+  },
+  formSaveText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  footerNote: {
+    fontSize: 11,
+    textAlign: 'center',
+  },
+});
