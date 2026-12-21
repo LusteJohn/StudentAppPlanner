@@ -16,6 +16,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { profileRouter } from '@/backend/profile/router';
 import type { StudentProfile, StudentProfileInput } from '@/backend/profile/profileModel';
+import { useAppearance } from '@/contexts/appearance-context';
 
 type ProfileForm = {
   full_name: string;
@@ -98,6 +99,7 @@ function FormField({
 }) {
   const isDark = useColorScheme() === 'dark';
   const colors = COLORS[isDark ? 'dark' : 'light'];
+  const appearance = useAppearance();
 
   return (
     <View style={styles.field}>
@@ -114,7 +116,7 @@ function FormField({
           {
             backgroundColor: colors.surfaceAlt,
             borderColor: colors.border,
-            color: colors.text,
+          color: appearance.boxTextColor,
           },
         ]}
         value={value}
@@ -126,6 +128,7 @@ function FormField({
 export default function ProfileScreen() {
   const isDark = useColorScheme() === 'dark';
   const colors = COLORS[isDark ? 'dark' : 'light'];
+  const appearance = useAppearance();
   const [profiles, setProfiles] = useState<StudentProfile[]>([]);
   const [form, setForm] = useState<ProfileForm>(EMPTY_FORM);
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -239,7 +242,7 @@ export default function ProfileScreen() {
   };
 
   return (
-    <View style={[styles.root, { backgroundColor: colors.background }]}>
+    <View style={[styles.root, { backgroundColor: appearance.backgroundColor }]}>
       <SafeAreaView edges={['top']} style={styles.safeArea}>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -324,8 +327,10 @@ export default function ProfileScreen() {
                 <View style={[styles.emptyIcon, { backgroundColor: colors.orangeSoft }]}>
                   <Text style={styles.emptyEmoji}>✎</Text>
                 </View>
-                <Text style={[styles.emptyTitle, { color: colors.text }]}>A little about you</Text>
-                <Text style={[styles.emptyText, { color: colors.muted }]}>
+                <Text style={[styles.emptyTitle, { color: appearance.boxTextColor }]}>
+                  A little about you
+                </Text>
+                <Text style={[styles.emptyText, { color: appearance.boxTextColor }]}>
                   Add your student details to make this planner feel like yours.
                 </Text>
                 <Pressable
@@ -360,10 +365,11 @@ export default function ProfileScreen() {
                         </Text>
                       </View>
                       <View style={styles.profileIdentity}>
-                        <Text style={[styles.profileName, { color: colors.text }]}>
+                        <Text style={[styles.profileName, { color: appearance.boxTextColor }]}>
                           {profile.full_name}
                         </Text>
-                        <Text style={[styles.profileSubheading, { color: colors.muted }]}>
+                        <Text
+                          style={[styles.profileSubheading, { color: appearance.boxTextColor }]}>
                           {profile.program || 'Student'} ·{' '}
                           {profile.year_level ? `Year ${profile.year_level}` : 'Year level not set'}
                         </Text>
@@ -384,14 +390,18 @@ export default function ProfileScreen() {
                         .filter((item): item is [string, string] => Boolean(item[1]))
                         .map(([label, value]) => (
                           <View key={label} style={styles.detailRow}>
-                            <Text style={[styles.detailLabel, { color: colors.muted }]}>{label}</Text>
-                            <Text style={[styles.detailValue, { color: colors.text }]} numberOfLines={1}>
+                            <Text style={[styles.detailLabel, { color: appearance.boxTextColor }]}>
+                              {label}
+                            </Text>
+                            <Text
+                              style={[styles.detailValue, { color: appearance.boxTextColor }]}
+                              numberOfLines={1}>
                               {value}
                             </Text>
                           </View>
                         ))}
                       {!profile.student_number && !profile.school && !profile.email && (
-                        <Text style={[styles.noDetails, { color: colors.muted }]}>
+                        <Text style={[styles.noDetails, { color: appearance.boxTextColor }]}>
                           Add a school, student number, or email to complete this profile.
                         </Text>
                       )}
@@ -408,7 +418,9 @@ export default function ProfileScreen() {
                             disabled={busy}
                             onPress={() => setPendingDeleteId(null)}
                             style={styles.cancelDelete}>
-                            <Text style={[styles.cancelDeleteText, { color: colors.text }]}>Keep</Text>
+                            <Text style={[styles.cancelDeleteText, { color: appearance.boxTextColor }]}>
+                              Keep
+                            </Text>
                           </Pressable>
                           <Pressable
                             accessibilityRole="button"
@@ -432,7 +444,7 @@ export default function ProfileScreen() {
                             { backgroundColor: colors.lavenderSoft },
                             pressed && styles.pressed,
                           ]}>
-                          <Text style={[styles.editButtonText, { color: colors.lavender }]}>
+                          <Text style={[styles.editButtonText, { color: appearance.boxTextColor }]}>
                             Edit profile
                           </Text>
                         </Pressable>
@@ -456,10 +468,10 @@ export default function ProfileScreen() {
               <View style={[styles.formCard, { backgroundColor: colors.surface }]}>
                 <View style={styles.formHeading}>
                   <View>
-                    <Text style={[styles.formTitle, { color: colors.text }]}>
+                    <Text style={[styles.formTitle, { color: appearance.boxTextColor }]}>
                       {editingId === null ? 'Create a profile' : 'Edit profile'}
                     </Text>
-                    <Text style={[styles.formCaption, { color: colors.muted }]}>
+                    <Text style={[styles.formCaption, { color: appearance.boxTextColor }]}>
                       Name is the only required field.
                     </Text>
                   </View>
@@ -469,7 +481,9 @@ export default function ProfileScreen() {
                     disabled={busy}
                     onPress={closeForm}
                     style={[styles.closeButton, { backgroundColor: colors.surfaceAlt }]}>
-                    <Text style={[styles.closeButtonText, { color: colors.muted }]}>×</Text>
+                    <Text style={[styles.closeButtonText, { color: appearance.boxTextColor }]}>
+                      ×
+                    </Text>
                   </Pressable>
                 </View>
 
@@ -530,7 +544,9 @@ export default function ProfileScreen() {
                     disabled={busy}
                     onPress={closeForm}
                     style={[styles.formCancel, { borderColor: colors.border }]}>
-                    <Text style={[styles.formCancelText, { color: colors.text }]}>Cancel</Text>
+                    <Text style={[styles.formCancelText, { color: appearance.boxTextColor }]}>
+                      Cancel
+                    </Text>
                   </Pressable>
                   <Pressable
                     accessibilityRole="button"
