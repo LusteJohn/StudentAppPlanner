@@ -1,32 +1,30 @@
-import { useEffect } from 'react';
-import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
-import { TabList, TabSlot, Tabs } from 'expo-router/ui';
-import * as SplashScreen from 'expo-splash-screen';
-import { StyleSheet, useColorScheme } from 'react-native';
+import { DarkTheme, DefaultTheme, ThemeProvider } from "expo-router";
+import { TabList, TabSlot, Tabs } from "expo-router/ui";
+import * as SplashScreen from "expo-splash-screen";
+import { useEffect } from "react";
+import { StyleSheet, useColorScheme } from "react-native";
 
-import { AnimatedSplashOverlay } from '@/components/animated-icon';
-import { TabBar, TabButton, TabTrigger } from '@/components/bottom-nav';
-import { AppearanceProvider, useAppearance } from '@/contexts/appearance-context';
-import { initializeDatabase } from '@/database';
+import { AnimatedSplashOverlay } from "@/components/animated-icon";
+import { TabBar, TabButton, TabTrigger } from "@/components/bottom-nav";
+import { AppearanceProvider } from "@/contexts/appearance-context";
+import { initializeDatabase } from "@/database";
 
 SplashScreen.preventAutoHideAsync();
 
 function RootTabs() {
-  const appearance = useAppearance();
-
   return (
     <Tabs>
       <TabSlot style={styles.slot} />
       <TabList asChild>
-        <TabBar backdropColor={appearance.backgroundColor}>
+        <TabBar>
           <TabTrigger name="index" href="/" asChild>
-            <TabButton icon="⌂" label="Home" />
+            <TabButton icon="home" label="Home" />
           </TabTrigger>
           <TabTrigger name="profile" href="/profile" asChild>
-            <TabButton icon="◍" label="Profile" />
+            <TabButton icon="person-circle" label="Profile" />
           </TabTrigger>
           <TabTrigger name="setting" href="/setting" asChild>
-            <TabButton icon="⚙" label="Setting" />
+            <TabButton icon="settings" label="Setting" />
           </TabTrigger>
         </TabBar>
       </TabList>
@@ -39,12 +37,12 @@ export default function TabLayout() {
 
   useEffect(() => {
     void initializeDatabase().catch((error: unknown) => {
-      console.error('Failed to initialize the local database.', error);
+      console.error("Failed to initialize the local database.", error);
     });
   }, []);
 
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
+    <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DefaultTheme}>
       <AppearanceProvider>
         <AnimatedSplashOverlay />
         <RootTabs />
@@ -55,6 +53,6 @@ export default function TabLayout() {
 
 const styles = StyleSheet.create({
   slot: {
-    height: '100%',
+    height: "100%",
   },
 });
