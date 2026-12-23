@@ -506,7 +506,7 @@ export default function ProfileScreen() {
         transparent
         visible={showForm}>
         <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           style={styles.modalContainer}>
           <Pressable
             accessibilityLabel="Close profile form"
@@ -538,7 +538,8 @@ export default function ProfileScreen() {
             <ScrollView
               contentContainerStyle={styles.modalFormContent}
               keyboardShouldPersistTaps="handled"
-              showsVerticalScrollIndicator={false}>
+              showsVerticalScrollIndicator={false}
+              style={styles.modalScroll}>
               <View style={styles.segmentBlock}>
                 <Text style={styles.fieldLabel}>Education level</Text>
                 <View style={styles.segmented}>
@@ -1021,6 +1022,9 @@ const styles = StyleSheet.create({
     padding: 18,
     width: '100%',
     alignSelf: 'center',
+  },
+  modalScroll: {
+    flexShrink: 1,
   },
   modalFormContent: {
     gap: 14,

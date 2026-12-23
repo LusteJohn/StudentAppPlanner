@@ -345,7 +345,7 @@ export default function SubjectScreen() {
 
       <Modal animationType="fade" onRequestClose={closeForm} transparent visible={showForm}>
         <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           style={styles.modalContainer}>
           <Pressable accessibilityLabel="Close subject form" onPress={closeForm} style={styles.modalBackdrop} />
           <View style={styles.modalCard}>
@@ -369,7 +369,8 @@ export default function SubjectScreen() {
             <ScrollView
               contentContainerStyle={styles.modalFormContent}
               keyboardShouldPersistTaps="handled"
-              showsVerticalScrollIndicator={false}>
+              showsVerticalScrollIndicator={false}
+              style={styles.modalScroll}>
               <FormField
                 label="Subject name"
                 onChangeText={(name) => setForm((current) => ({ ...current, name }))}
@@ -779,6 +780,9 @@ const styles = StyleSheet.create({
     maxWidth: 560,
     padding: 18,
     width: '100%',
+  },
+  modalScroll: {
+    flexShrink: 1,
   },
   formHeading: {
     alignItems: 'center',
