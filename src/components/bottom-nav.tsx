@@ -1,29 +1,33 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { usePathname } from 'expo-router';
 import { TabTrigger, type TabTriggerSlotProps } from 'expo-router/ui';
-import type { ComponentProps, ReactNode } from 'react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-const INDIGO = '#4F46E5';
-const LAVENDER = '#8B5CF6';
-const MUTED = '#A0A3AE';
-const BAR_BG = '#FFFFFF';
+import { useAppearance } from '@/contexts/appearance-context';
 
-const TAB_COUNT = 3;
-const BADGE = 54;
-const CUT = 70;
+const ACCENT = '#4B25E8';
+const ACCENT_SOFT = '#C9BEFB';
+const MUTED = '#77757F';
+const BAR_COLOR = '#FFFFFF';
 
-const TABS = [
-  { name: 'index', href: '/', icon: '⌂', label: 'Home' },
-  { name: 'profile', href: '/profile', icon: '◍', label: 'Profile' },
-  { name: 'setting', href: '/setting', icon: '⚙', label: 'Setting' },
-] as const;
+const BAR_HEIGHT = 70;
+const RADIUS = 24;
+const BADGE = 48;
+const BADGE_LIFT = 3;
+const TOP = BADGE / 2 + BADGE_LIFT;
+const NOTCH = 64;
+const NOTCH_DEPTH = NOTCH / 2;
+
+type IconName = 'home' | 'person-circle' | 'settings';
+
+const TAB_ICONS: IconName[] = ['home', 'person-circle', 'settings'];
 
 type TabButtonProps = Omit<TabTriggerSlotProps, 'ref'> &
   Pick<ComponentProps<typeof Pressable>, 'ref'> & {
-    icon: string;
+    icon: IconName;
     label: string;
   };
 
@@ -35,84 +39,76 @@ export function TabButton({ icon, label, isFocused, ...props }: TabButtonProps) 
       accessibilityRole="tab"
       accessibilityState={{ selected: isFocused }}
       style={styles.tabItem}>
-      <View style={styles.iconPlaceholder}>
-        <Text style={[styles.icon, { color: isFocused ? LAVENDER : MUTED }]}>{icon}</Text>
+      <View style={styles.iconSlot}>
+        {!isFocused && <Ionicons name={`${icon}-outline`} size={24} color={MUTED} />}
       </View>
-      <Text
-        style={[
-          styles.tabLabel,
-          isFocused ? styles.tabLabelActive : styles.tabLabelIdle,
-          { color: isFocused ? INDIGO : MUTED },
-        ]}>
-        {label}
-      </Text>
-      <View style={[styles.underline, isFocused ? styles.underlineActive : styles.underlineIdle]} />
+      <Text style={[styles.label, isFocused && styles.labelActive]}>{label}</Text>
     </Pressable>
   );
 }
 
 function activeIndexFor(pathname: string): number {
-  const match = TABS.findIndex((tab, index) => {
-    if (index === 0) {
-      return pathname === '/' || pathname === '/index';
-    }
-    return pathname.startsWith(tab.href);
-  });
-  return match < 0 ? 0 : match;
+  if (pathname.startsWith('/profile')) return 1;
+  if (pathname.startsWith('/setting')) return 2;
+  return 0;
 }
 
-export function TabBar({
-  children,
-  backdropColor = '#3A2BEA',
-}: {
-  children: ReactNode;
-  backdropColor?: string;
-}) {
+export function TabBar({ children }: { children: ReactNode }) {
   const insets = useSafeAreaInsets();
-  const pathname = usePathname();
-  const [barWidth, setBarWidth] = useState(0);
+  const appearance = useAppearance();
+  const activeIndex = activeIndexFor(usePathname());
+  const activeIcon = TAB_ICONS[activeIndex];
 
-  const activeIndex = activeIndexFor(pathname);
-  const badgeX = useSharedValue(0);
+  const [width, setWidth] = useState(0);
+  const lastWidth = useRef(0);
+  const cx = useSharedValue(0);
 
   useEffect(() => {
-    if (barWidth === 0) {
-      return;
-    }
-    const slot = barWidth / TAB_COUNT;
-    const target = slot * activeIndex + slot / 2 - CUT / 2;
-    badgeX.value = withSpring(target, { damping: 16, stiffness: 160, mass: 0.7 });
-  }, [activeIndex, barWidth, badgeX]);
+    if (!width) return;
+    const target = (width / TAB_ICONS.length) * (activeIndex + 0.5);
+    cx.set(lastWidth.current === width ? withTiming(target, { duration: 280 }) : target);
+    lastWidth.current = width;
+  }, [activeIndex, width, cx]);
 
-  const floatStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: badgeX.value }],
-    opacity: barWidth === 0 ? 0 : 1,
+  const notchStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: cx.get() - NOTCH / 2 }],
   }));
 
-  const active = TABS[activeIndex];
-
   return (
-    <View style={styles.wrapper} pointerEvents="box-none">
-      <View
-        onLayout={(event) => setBarWidth(event.nativeEvent.layout.width)}
-        style={[styles.bar, { marginBottom: Math.max(insets.bottom, 12) }]}>
-        <Animated.View style={[styles.floatLayer, floatStyle]} pointerEvents="none">
-          <View style={[styles.cut, { backgroundColor: backdropColor, borderRadius: CUT / 2 }]} />
-          <View
-            style={[
-              styles.badge,
-              {
-                backgroundColor: BAR_BG,
-                borderColor: INDIGO,
-                marginLeft: (CUT - BADGE) / 2,
-                marginTop: (CUT - BADGE) / 2 + 6,
-              },
-            ]}>
-            <Text style={[styles.badgeIcon, { color: LAVENDER }]}>{active.icon}</Text>
-          </View>
-        </Animated.View>
+    <View
+      style={[styles.wrapper, { paddingBottom: Math.max(insets.bottom, 12) }]}
+      pointerEvents="box-none">
+      <View style={styles.host} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+        <View style={styles.bar}>
+          <View style={styles.row}>{children}</View>
 
-        <View style={styles.row}>{children}</View>
+          {/* Page-colored disc clipped to the bar top, carving the concave notch. */}
+          <View style={styles.notchClip} pointerEvents="none">
+            {width > 0 && (
+              <Animated.View
+                style={[
+                  styles.notchDisc,
+                  { backgroundColor: appearance.backgroundColor },
+                  notchStyle,
+                ]}
+              />
+            )}
+          </View>
+        </View>
+
+        {width > 0 && (
+          <Animated.View style={[styles.badgeHost, notchStyle]} pointerEvents="none">
+            <View style={styles.badge}>
+              <Ionicons name={activeIcon} size={26} color={ACCENT_SOFT} />
+              <Ionicons
+                name={`${activeIcon}-outline`}
+                size={26}
+                color={ACCENT}
+                style={styles.badgeOutline}
+              />
+            </View>
+          </Animated.View>
+        )}
       </View>
     </View>
   );
@@ -126,97 +122,95 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
+    paddingHorizontal: 16,
     alignItems: 'center',
     zIndex: 20,
   },
-  bar: {
-    backgroundColor: BAR_BG,
-    borderRadius: 30,
-    marginHorizontal: 16,
-    maxWidth: 460,
+  host: {
     width: '100%',
-    paddingBottom: 12,
-    shadowColor: '#1B1B2F',
-    shadowOpacity: 0.16,
-    shadowRadius: 20,
-    shadowOffset: { width: 0, height: 10 },
-    elevation: 16,
+    maxWidth: 460,
+    height: TOP + BAR_HEIGHT,
   },
-  floatLayer: {
+  bar: {
     position: 'absolute',
-    top: -CUT / 2 + 2,
+    top: TOP,
     left: 0,
-    width: CUT,
-    height: CUT,
-    alignItems: 'center',
-    justifyContent: 'flex-start',
+    right: 0,
+    height: BAR_HEIGHT,
+    borderRadius: RADIUS,
+    backgroundColor: BAR_COLOR,
+    overflow: 'hidden',
+    shadowColor: '#000000',
+    shadowOpacity: 0.12,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 8,
   },
-  cut: {
+  row: {
+    flex: 1,
+    flexDirection: 'row',
+  },
+  notchClip: {
     position: 'absolute',
     top: 0,
     left: 0,
-    width: CUT,
-    height: CUT,
+    right: 0,
+    height: NOTCH_DEPTH,
+    overflow: 'hidden',
+  },
+  notchDisc: {
+    position: 'absolute',
+    top: -NOTCH / 2,
+    left: 0,
+    width: NOTCH,
+    height: NOTCH,
+    borderRadius: NOTCH / 2,
+    // left is driven by translateX in notchStyle
+  },
+  badgeHost: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    width: NOTCH,
+    height: NOTCH,
+    alignItems: 'center',
+    justifyContent: 'flex-start',
   },
   badge: {
+    marginTop: BADGE_LIFT,
     width: BADGE,
     height: BADGE,
     borderRadius: BADGE / 2,
-    borderWidth: 3,
+    backgroundColor: BAR_COLOR,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: INDIGO,
-    shadowOpacity: 0.28,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 10,
+    shadowColor: '#000000',
+    shadowOpacity: 0.15,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 6,
   },
-  badgeIcon: {
-    fontSize: 26,
-    fontWeight: '700',
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    paddingTop: 8,
+  badgeOutline: {
+    position: 'absolute',
   },
   tabItem: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'flex-end',
-    paddingTop: 10,
+    paddingBottom: 10,
     gap: 4,
   },
-  iconPlaceholder: {
-    width: 26,
-    height: 26,
-    alignItems: 'center',
+  iconSlot: {
+    height: 28,
     justifyContent: 'center',
   },
-  icon: {
-    fontSize: 22,
-    fontWeight: '700',
-  },
-  tabLabel: {
+  label: {
     fontSize: 11,
+    fontWeight: '500',
+    color: MUTED,
   },
-  tabLabelActive: {
+  labelActive: {
     fontWeight: '800',
-  },
-  tabLabelIdle: {
-    fontWeight: '600',
-  },
-  underline: {
-    height: 3,
-    borderRadius: 2,
-    marginTop: 3,
-  },
-  underlineActive: {
-    backgroundColor: '#2B2B38',
-    width: 26,
-  },
-  underlineIdle: {
-    backgroundColor: 'transparent',
-    width: 26,
+    color: '#17151F',
   },
 });
