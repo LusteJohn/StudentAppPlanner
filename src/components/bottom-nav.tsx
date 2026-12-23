@@ -14,9 +14,9 @@ const ACCENT_SOFT = Palette.primarySoft;
 const MUTED = Palette.muted;
 const BAR_COLOR = Palette.surface;
 
-const BAR_HEIGHT = 70;
-const RADIUS = 24;
-const BADGE = 48;
+const BAR_HEIGHT = 56;
+const RADIUS = 22;
+const BADGE = 44;
 const BADGE_LIFT = 3;
 const TOP = BADGE / 2 + BADGE_LIFT;
 const NOTCH = 64;
@@ -77,7 +77,7 @@ export function TabBar({ children }: { children: ReactNode }) {
 
   return (
     <View
-      style={[styles.wrapper, { paddingBottom: Math.max(insets.bottom, 12) }]}
+      style={[styles.wrapper, { paddingBottom: Math.max(insets.bottom, 8) }]}
       pointerEvents="box-none">
       <View style={styles.host} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
         <View style={styles.bar}>
@@ -100,10 +100,10 @@ export function TabBar({ children }: { children: ReactNode }) {
         {width > 0 && (
           <Animated.View style={[styles.badgeHost, notchStyle]} pointerEvents="none">
             <View style={styles.badge}>
-              <Ionicons name={activeIcon} size={26} color={ACCENT_SOFT} />
+              <Ionicons name={activeIcon} size={23} color={ACCENT_SOFT} />
               <Ionicons
                 name={`${activeIcon}-outline`}
-                size={26}
+                size={23}
                 color={ACCENT}
                 style={styles.badgeOutline}
               />
@@ -198,11 +198,11 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'flex-end',
-    paddingBottom: 10,
-    gap: 4,
+    paddingBottom: 7,
+    gap: 3,
   },
   iconSlot: {
-    height: 28,
+    height: 24,
     justifyContent: 'center',
   },
   label: {
