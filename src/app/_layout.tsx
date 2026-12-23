@@ -1,14 +1,38 @@
 import { useEffect } from 'react';
 import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
+import { TabList, TabSlot, Tabs } from 'expo-router/ui';
 import * as SplashScreen from 'expo-splash-screen';
-import { useColorScheme } from 'react-native';
+import { StyleSheet, useColorScheme } from 'react-native';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
-import AppTabs from '@/components/app-tabs';
-import { AppearanceProvider } from '@/contexts/appearance-context';
+import { TabBar, TabButton, TabTrigger } from '@/components/bottom-nav';
+import { AppearanceProvider, useAppearance } from '@/contexts/appearance-context';
 import { initializeDatabase } from '@/database';
 
 SplashScreen.preventAutoHideAsync();
+
+function RootTabs() {
+  const appearance = useAppearance();
+
+  return (
+    <Tabs>
+      <TabSlot style={styles.slot} />
+      <TabList asChild>
+        <TabBar backdropColor={appearance.backgroundColor}>
+          <TabTrigger name="index" href="/" asChild>
+            <TabButton icon="⌂" label="Home" />
+          </TabTrigger>
+          <TabTrigger name="profile" href="/profile" asChild>
+            <TabButton icon="◍" label="Profile" />
+          </TabTrigger>
+          <TabTrigger name="setting" href="/setting" asChild>
+            <TabButton icon="⚙" label="Setting" />
+          </TabTrigger>
+        </TabBar>
+      </TabList>
+    </Tabs>
+  );
+}
 
 export default function TabLayout() {
   const colorScheme = useColorScheme();
@@ -23,8 +47,14 @@ export default function TabLayout() {
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
       <AppearanceProvider>
         <AnimatedSplashOverlay />
-        <AppTabs />
+        <RootTabs />
       </AppearanceProvider>
     </ThemeProvider>
   );
 }
+
+const styles = StyleSheet.create({
+  slot: {
+    height: '100%',
+  },
+});
