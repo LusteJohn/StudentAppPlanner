@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS subjects (
   semester TEXT,
   academic_year TEXT,
   color TEXT,
+  is_archived INTEGER NOT NULL DEFAULT 0 CHECK (is_archived IN (0, 1)),
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   UNIQUE (profile_id, code)
@@ -109,6 +110,28 @@ CREATE INDEX IF NOT EXISTS idx_reminders_scheduled_at
   ON reminders(scheduled_at);
 `;
 
+async function columnExists(
+  database: SQLiteDatabase,
+  table: string,
+  column: string
+): Promise<boolean> {
+  const columns = await database.getAllAsync<{ name: string }>(`PRAGMA table_info(${table})`);
+  return columns.some((entry) => entry.name === column);
+}
+
+/**
+ * Idempotent migrations for databases created before a column existed.
+ * `CREATE TABLE IF NOT EXISTS` never alters an existing table, so additive
+ * columns must be applied explicitly here.
+ */
+async function runMigrations(database: SQLiteDatabase): Promise<void> {
+  if (!(await columnExists(database, 'subjects', 'is_archived'))) {
+    await database.execAsync(
+      'ALTER TABLE subjects ADD COLUMN is_archived INTEGER NOT NULL DEFAULT 0'
+    );
+  }
+}
+
 let databasePromise: Promise<SQLiteDatabase> | undefined;
 
 export function initializeDatabase(): Promise<SQLiteDatabase> {
@@ -116,6 +139,7 @@ export function initializeDatabase(): Promise<SQLiteDatabase> {
     databasePromise = openDatabaseAsync(DATABASE_NAME)
       .then(async (database) => {
         await database.execAsync(SCHEMA);
+        await runMigrations(database);
         return database;
       })
       .catch((error: unknown) => {
