@@ -1,38 +1,12 @@
 import { Link } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View, useColorScheme } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { profileRouter } from '@/backend/profile/router';
 import type { StudentProfile } from '@/backend/profile/profileModel';
+import { CardShadow, Palette } from '@/constants/theme';
 import { useAppearance } from '@/contexts/appearance-context';
-
-const COLORS = {
-  light: {
-    background: '#F6EBDD',
-    surface: '#FFFDF9',
-    surfaceAlt: '#F8F3ED',
-    text: '#242329',
-    muted: '#77747B',
-    lavender: '#8583DF',
-    lavenderSoft: '#EBEAFB',
-    orange: '#EF985C',
-    orangeSoft: '#FFF0E4',
-    dark: '#282A30',
-  },
-  dark: {
-    background: '#18191D',
-    surface: '#24252B',
-    surfaceAlt: '#2D2E35',
-    text: '#F5F1EC',
-    muted: '#B1ADB5',
-    lavender: '#A5A3FF',
-    lavenderSoft: '#34334F',
-    orange: '#F0A36D',
-    orangeSoft: '#44352D',
-    dark: '#111216',
-  },
-} as const;
 
 function initials(name: string): string {
   return name
@@ -48,8 +22,6 @@ function getErrorMessage(error: unknown): string {
 }
 
 export default function HomeScreen() {
-  const isDark = useColorScheme() === 'dark';
-  const colors = COLORS[isDark ? 'dark' : 'light'];
   const appearance = useAppearance();
   const [profile, setProfile] = useState<StudentProfile | null>(null);
   const [profileCount, setProfileCount] = useState<number | null>(null);
@@ -80,48 +52,44 @@ export default function HomeScreen() {
 
   return (
     <View style={[styles.root, { backgroundColor: appearance.backgroundColor }]}>
+      <View style={styles.blobTop} pointerEvents="none" />
+      <View style={styles.blobMid} pointerEvents="none" />
+      <View style={styles.blobBottom} pointerEvents="none" />
+
       <SafeAreaView edges={['top']} style={styles.safeArea}>
-        <ScrollView
-          contentContainerStyle={styles.content}
-          showsVerticalScrollIndicator={false}>
+        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
           <View style={styles.header}>
-            <View style={[styles.avatar, { backgroundColor: colors.lavenderSoft }]}>
-              <Text style={[styles.avatarText, { color: colors.lavender }]}>
+            <View style={styles.avatar}>
+              <Text style={styles.avatarText}>
                 {profile ? initials(profile.full_name) : 'SP'}
               </Text>
             </View>
             <View style={styles.headerCopy}>
-              <Text style={[styles.eyebrow, { color: colors.muted }]}>STUDY PLANNER</Text>
-              <Text style={[styles.greeting, { color: colors.text }]}>
-                Hello, {firstName || 'student'}
-              </Text>
+              <Text style={styles.eyebrow}>STUDY PLANNER</Text>
+              <Text style={styles.greeting}>Hello, {firstName || 'student'}</Text>
             </View>
             <Link href="/profile" asChild>
               <Pressable
                 accessibilityLabel="Open student profile"
                 accessibilityRole="button"
-                style={StyleSheet.flatten([
-                  styles.headerAction,
-                  { backgroundColor: colors.surface },
-                ])}>
-                <Text style={[styles.headerActionText, { color: appearance.boxTextColor }]}>✦</Text>
+                style={styles.headerAction}>
+                <Text style={styles.headerActionText}>✦</Text>
               </Pressable>
             </Link>
           </View>
 
-          <View style={[styles.hero, { backgroundColor: colors.lavender }]}>
+          <View style={[styles.hero, CardShadow]}>
             <View style={styles.heroOrb} />
-            <Text style={styles.heroEyebrow}>A LITTLE PROGRESS, EVERY DAY</Text>
+            <View style={styles.heroOrbSmall} />
+            <Text style={styles.heroEyebrow}>FOCUS · PLAN · ACHIEVE</Text>
             <Text style={styles.heroTitle}>Your semester,{'\n'}your pace.</Text>
             <Text style={styles.heroDescription}>
               Bring classes, assignments, and study time into one calm space.
             </Text>
             <Link href="/profile" asChild>
-              <Pressable
-                accessibilityRole="button"
-                style={styles.heroButton}>
+              <Pressable accessibilityRole="button" style={styles.heroButton}>
                 <Text style={styles.heroButtonText}>
-                  {profile ? 'View your profile' : 'Set up your profile'}
+                  {profile ? 'View your profile' : 'Get started'}
                 </Text>
                 <Text style={styles.heroButtonArrow}>→</Text>
               </Pressable>
@@ -130,91 +98,75 @@ export default function HomeScreen() {
           </View>
 
           <View style={styles.statsRow}>
-            <View style={[styles.statCard, { backgroundColor: colors.surface }]}>
-              <View style={[styles.statIcon, { backgroundColor: colors.orangeSoft }]}>
-                <Text style={[styles.statEmoji, { color: colors.orange }]}>✎</Text>
+            <View style={[styles.statCard, CardShadow]}>
+              <View style={[styles.statIcon, { backgroundColor: Palette.peachSoft }]}>
+                <Text style={styles.statEmoji}>✎</Text>
               </View>
-              <Text style={[styles.statValue, { color: appearance.boxTextColor }]}>
-                {profileCount === null ? '—' : profileCount}
-              </Text>
-              <Text style={[styles.statLabel, { color: appearance.boxTextColor }]}>
-                Student profiles
-              </Text>
+              <Text style={styles.statValue}>{profileCount === null ? '—' : profileCount}</Text>
+              <Text style={styles.statLabel}>Student profiles</Text>
             </View>
-            <View style={[styles.statCard, { backgroundColor: colors.surface }]}>
-              <View style={[styles.statIcon, { backgroundColor: colors.lavenderSoft }]}>
-                <Text style={[styles.statEmoji, { color: colors.lavender }]}>✦</Text>
+            <View style={[styles.statCard, CardShadow]}>
+              <View style={[styles.statIcon, { backgroundColor: Palette.primaryTint }]}>
+                <Text style={[styles.statEmoji, { color: Palette.primary }]}>✦</Text>
               </View>
-              <Text style={[styles.statValue, { color: appearance.boxTextColor, fontSize: 17 }]}>
+              <Text style={[styles.statValue, styles.statValueSmall]}>
                 {profile ? 'Ready' : 'Start here'}
               </Text>
-              <Text style={[styles.statLabel, { color: appearance.boxTextColor }]}>
-                Your study space
-              </Text>
+              <Text style={styles.statLabel}>Your study space</Text>
             </View>
           </View>
 
           <View style={styles.sectionHeader}>
             <View>
-              <Text style={[styles.sectionTitle, { color: colors.text }]}>Make it yours</Text>
-              <Text style={[styles.sectionCaption, { color: colors.muted }]}>
-                Your planner starts with the basics
-              </Text>
+              <Text style={styles.sectionTitle}>Make it yours</Text>
+              <Text style={styles.sectionCaption}>Your planner starts with the basics</Text>
             </View>
-            <Text style={[styles.sectionMark, { color: colors.orange }]}>✦</Text>
+            <Text style={styles.sectionMark}>✦</Text>
           </View>
 
           {error && (
-            <View style={[styles.errorBox, { backgroundColor: colors.orangeSoft }]}>
-              <Text style={[styles.errorText, { color: appearance.boxTextColor }]}>{error}</Text>
+            <View style={styles.errorBox}>
+              <Text style={styles.errorText}>{error}</Text>
             </View>
           )}
 
           <Link href="/profile" asChild>
             <Pressable
               accessibilityRole="button"
-              style={StyleSheet.flatten([styles.actionCard, { backgroundColor: colors.surface }])}>
-              <View style={styles.actionIcon}>
-                <Text style={styles.actionEmoji}>◉</Text>
+              style={StyleSheet.flatten([styles.actionCard, CardShadow])}>
+              <View style={[styles.actionIcon, { backgroundColor: Palette.primaryTint }]}>
+                <Text style={[styles.actionEmoji, { color: Palette.primary }]}>◉</Text>
               </View>
               <View style={styles.actionCopy}>
-                <Text style={[styles.actionEyebrow, { color: appearance.boxTextColor }]}>
-                  YOUR DETAILS
-                </Text>
-                <Text style={[styles.actionTitle, { color: appearance.boxTextColor }]}>
-                  Student profile
-                </Text>
-                <Text style={[styles.actionDescription, { color: appearance.boxTextColor }]}>
+                <Text style={[styles.actionEyebrow, { color: Palette.peach }]}>YOUR DETAILS</Text>
+                <Text style={styles.actionTitle}>Student profile</Text>
+                <Text style={styles.actionDescription}>
                   Add your school, program, and year level.
                 </Text>
               </View>
-              <Text style={[styles.actionArrow, { color: appearance.boxTextColor }]}>↗</Text>
+              <Text style={styles.actionArrow}>↗</Text>
             </Pressable>
           </Link>
 
           <Link href="/explore" asChild>
             <Pressable
               accessibilityRole="button"
-              style={StyleSheet.flatten([
-                styles.actionCard,
-                styles.coursesCard,
-                { backgroundColor: colors.lavenderSoft },
-              ])}>
-              <View style={[styles.actionIcon, { backgroundColor: colors.surface }]}>
-                <Text style={[styles.actionEmoji, { color: colors.lavender }]}>▤</Text>
+              style={StyleSheet.flatten([styles.actionCard, styles.lavenderCard, CardShadow])}>
+              <View style={[styles.actionIcon, styles.surfaceIcon]}>
+                <Text style={[styles.actionEmoji, { color: Palette.primaryDeep }]}>▤</Text>
               </View>
               <View style={styles.actionCopy}>
-                <Text style={[styles.actionEyebrow, { color: appearance.boxTextColor }]}>
+                <Text style={[styles.actionEyebrow, { color: Palette.primaryDeep }]}>
                   GET ORGANIZED
                 </Text>
-                <Text style={[styles.actionTitle, { color: appearance.boxTextColor }]}>
+                <Text style={[styles.actionTitle, { color: Palette.primaryDeep }]}>
                   Explore your planner
                 </Text>
-                <Text style={[styles.actionDescription, { color: appearance.boxTextColor }]}>
+                <Text style={[styles.actionDescription, { color: '#5B4B8A' }]}>
                   Find tips for building a study routine.
                 </Text>
               </View>
-              <Text style={[styles.actionArrow, { color: appearance.boxTextColor }]}>↗</Text>
+              <Text style={[styles.actionArrow, { color: Palette.primaryDeep }]}>↗</Text>
             </Pressable>
           </Link>
         </ScrollView>
@@ -226,6 +178,37 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
+    overflow: 'hidden',
+  },
+  blobTop: {
+    position: 'absolute',
+    top: -120,
+    right: -90,
+    width: 280,
+    height: 280,
+    borderRadius: 140,
+    backgroundColor: '#E7DFFF',
+    opacity: 0.7,
+  },
+  blobMid: {
+    position: 'absolute',
+    top: 260,
+    left: -110,
+    width: 240,
+    height: 240,
+    borderRadius: 120,
+    backgroundColor: '#FCE0EF',
+    opacity: 0.6,
+  },
+  blobBottom: {
+    position: 'absolute',
+    bottom: -80,
+    right: -70,
+    width: 230,
+    height: 230,
+    borderRadius: 115,
+    backgroundColor: '#FFF0E0',
+    opacity: 0.7,
   },
   safeArea: {
     flex: 1,
@@ -234,7 +217,7 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     gap: 20,
     maxWidth: 620,
-    paddingBottom: 110,
+    paddingBottom: 120,
     paddingHorizontal: 22,
     paddingTop: 16,
     width: '100%',
@@ -246,12 +229,14 @@ const styles = StyleSheet.create({
   },
   avatar: {
     alignItems: 'center',
+    backgroundColor: Palette.primaryTint,
     borderRadius: 23,
     height: 46,
     justifyContent: 'center',
     width: 46,
   },
   avatarText: {
+    color: Palette.primary,
     fontSize: 14,
     fontWeight: '800',
   },
@@ -260,41 +245,56 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   eyebrow: {
+    color: Palette.muted,
     fontSize: 10,
     fontWeight: '800',
     letterSpacing: 1.4,
   },
   greeting: {
+    color: Palette.ink,
     fontSize: 19,
     fontWeight: '800',
   },
   headerAction: {
     alignItems: 'center',
+    backgroundColor: Palette.surface,
     borderRadius: 22,
     height: 44,
     justifyContent: 'center',
     width: 44,
+    ...CardShadow,
   },
   headerActionText: {
+    color: Palette.primary,
     fontSize: 21,
   },
   hero: {
+    backgroundColor: Palette.primary,
     borderRadius: 28,
     minHeight: 270,
     overflow: 'hidden',
     padding: 23,
   },
   heroOrb: {
-    backgroundColor: 'rgba(255,255,255,0.12)',
-    borderRadius: 100,
-    height: 190,
+    backgroundColor: 'rgba(255,255,255,0.16)',
+    borderRadius: 110,
+    height: 210,
     position: 'absolute',
-    right: -54,
-    top: -72,
-    width: 190,
+    right: -60,
+    top: -80,
+    width: 210,
+  },
+  heroOrbSmall: {
+    backgroundColor: 'rgba(255,255,255,0.10)',
+    borderRadius: 60,
+    bottom: -40,
+    height: 120,
+    left: -30,
+    position: 'absolute',
+    width: 120,
   },
   heroEyebrow: {
-    color: '#EAE9FF',
+    color: '#E6E0FF',
     fontSize: 10,
     fontWeight: '800',
     letterSpacing: 1.3,
@@ -308,7 +308,7 @@ const styles = StyleSheet.create({
     marginTop: 13,
   },
   heroDescription: {
-    color: '#F0EFFF',
+    color: '#EFEBFF',
     fontSize: 13,
     lineHeight: 19,
     marginTop: 7,
@@ -317,21 +317,21 @@ const styles = StyleSheet.create({
   heroButton: {
     alignItems: 'center',
     alignSelf: 'flex-start',
-    backgroundColor: '#282A30',
+    backgroundColor: Palette.surface,
     borderRadius: 18,
     flexDirection: 'row',
     gap: 12,
     marginTop: 17,
-    paddingHorizontal: 15,
+    paddingHorizontal: 16,
     paddingVertical: 11,
   },
   heroButtonText: {
-    color: '#FFFFFF',
-    fontSize: 11,
+    color: Palette.primaryDeep,
+    fontSize: 12,
     fontWeight: '800',
   },
   heroButtonArrow: {
-    color: '#FFFFFF',
+    color: Palette.primaryDeep,
     fontSize: 15,
   },
   heroSparkle: {
@@ -346,6 +346,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   statCard: {
+    backgroundColor: Palette.surface,
     borderRadius: 21,
     flex: 1,
     minHeight: 128,
@@ -359,14 +360,20 @@ const styles = StyleSheet.create({
     width: 29,
   },
   statEmoji: {
+    color: Palette.peach,
     fontSize: 17,
   },
   statValue: {
+    color: Palette.ink,
     fontSize: 22,
     fontWeight: '800',
     marginTop: 10,
   },
+  statValueSmall: {
+    fontSize: 17,
+  },
   statLabel: {
+    color: Palette.inkSoft,
     fontSize: 11,
     marginTop: 2,
   },
@@ -377,70 +384,77 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   sectionTitle: {
+    color: Palette.ink,
     fontSize: 20,
     fontWeight: '800',
   },
   sectionCaption: {
+    color: Palette.muted,
     fontSize: 12,
     marginTop: 3,
   },
   sectionMark: {
+    color: Palette.peach,
     fontSize: 21,
   },
   errorBox: {
+    backgroundColor: Palette.peachSoft,
     borderRadius: 13,
     padding: 12,
   },
   errorText: {
+    color: Palette.ink,
     fontSize: 12,
     lineHeight: 18,
   },
   actionCard: {
     alignItems: 'center',
+    backgroundColor: Palette.surface,
     borderRadius: 22,
     flexDirection: 'row',
     gap: 13,
     minHeight: 112,
     padding: 16,
   },
-  coursesCard: {
+  lavenderCard: {
+    backgroundColor: Palette.surfaceLavender,
     marginTop: -8,
   },
   actionIcon: {
     alignItems: 'center',
-    backgroundColor: '#393B42',
     borderRadius: 17,
     height: 38,
     justifyContent: 'center',
     width: 38,
   },
+  surfaceIcon: {
+    backgroundColor: Palette.surface,
+  },
   actionEmoji: {
-    color: '#F0A36D',
     fontSize: 19,
   },
   actionCopy: {
     flex: 1,
   },
   actionEyebrow: {
-    color: '#F0A36D',
     fontSize: 9,
     fontWeight: '800',
     letterSpacing: 1.1,
   },
   actionTitle: {
-    color: '#FFFFFF',
+    color: Palette.ink,
     fontSize: 15,
     fontWeight: '800',
     marginTop: 3,
   },
   actionDescription: {
-    color: '#C4C2C8',
+    color: Palette.inkSoft,
     fontSize: 11,
     lineHeight: 16,
     marginTop: 4,
   },
   actionArrow: {
-    color: '#FFFFFF',
+    color: Palette.ink,
     fontSize: 18,
     fontWeight: '600',
   },

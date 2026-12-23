@@ -9,7 +9,7 @@ import {
   useState,
   type PropsWithChildren,
 } from 'react';
-import { useColorScheme } from 'react-native';
+
 
 export const BACKGROUND_PRESETS = [
   { id: 'paper', label: 'Warm paper', light: '#F6EBDD', dark: '#18191D' },
@@ -75,7 +75,6 @@ function errorMessage(error: unknown): string {
 }
 
 export function AppearanceProvider({ children }: PropsWithChildren) {
-  const isDark = useColorScheme() === 'dark';
   const [storedAppearance, setStoredAppearance] = useState(DEFAULT_APPEARANCE);
   const [isReady, setIsReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -153,8 +152,8 @@ export function AppearanceProvider({ children }: PropsWithChildren) {
   const contextValue = useMemo<AppearanceContextValue>(
     () => ({
       ...storedAppearance,
-      backgroundColor: isDark ? background.dark : background.light,
-      boxTextColor: isDark ? boxText.dark : boxText.light,
+      backgroundColor: background.light,
+      boxTextColor: boxText.light,
       isReady,
       error,
       setBackgroundPreset,
@@ -164,7 +163,6 @@ export function AppearanceProvider({ children }: PropsWithChildren) {
       background,
       boxText,
       error,
-      isDark,
       isReady,
       setBackgroundPreset,
       setBoxTextPreset,

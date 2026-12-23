@@ -6,12 +6,13 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Palette } from '@/constants/theme';
 import { useAppearance } from '@/contexts/appearance-context';
 
-const ACCENT = '#4B25E8';
-const ACCENT_SOFT = '#C9BEFB';
-const MUTED = '#77757F';
-const BAR_COLOR = '#FFFFFF';
+const ACCENT = Palette.primaryDeep;
+const ACCENT_SOFT = Palette.primarySoft;
+const MUTED = Palette.muted;
+const BAR_COLOR = Palette.surface;
 
 const BAR_HEIGHT = 70;
 const RADIUS = 24;
@@ -140,11 +141,11 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS,
     backgroundColor: BAR_COLOR,
     overflow: 'hidden',
-    shadowColor: '#000000',
-    shadowOpacity: 0.12,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 8,
+    shadowColor: '#8A78C8',
+    shadowOpacity: 0.18,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 10,
   },
   row: {
     flex: 1,
@@ -181,13 +182,13 @@ const styles = StyleSheet.create({
     width: BADGE,
     height: BADGE,
     borderRadius: BADGE / 2,
-    backgroundColor: BAR_COLOR,
+    backgroundColor: Palette.primaryTint,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#000000',
-    shadowOpacity: 0.15,
+    shadowColor: '#8A78C8',
+    shadowOpacity: 0.2,
     shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
+    shadowOffset: { width: 0, height: 4 },
     elevation: 6,
   },
   badgeOutline: {
@@ -211,6 +212,6 @@ const styles = StyleSheet.create({
   },
   labelActive: {
     fontWeight: '800',
-    color: '#17151F',
+    color: Palette.primaryDeep,
   },
 });
