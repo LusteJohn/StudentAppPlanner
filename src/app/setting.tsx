@@ -1,15 +1,8 @@
 import { useState } from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-  useColorScheme,
-} from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { CardShadow, Palette } from '@/constants/theme';
 import {
   BACKGROUND_PRESETS,
   BOX_TEXT_PRESETS,
@@ -23,11 +16,13 @@ function getErrorMessage(error: unknown): string {
 }
 
 export default function SettingScreen() {
-  const isDark = useColorScheme() === 'dark';
   const appearance = useAppearance();
-  const colors = isDark
-    ? { surface: '#24252B', text: '#F5F1EC', muted: '#B1ADB5', border: '#3A3B43' }
-    : { surface: '#FFFDF9', text: '#242329', muted: '#77747B', border: '#EAE1D8' };
+  const colors = {
+    surface: Palette.surface,
+    text: Palette.ink,
+    muted: Palette.muted,
+    border: Palette.border,
+  };
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -82,7 +77,7 @@ export default function SettingScreen() {
             </View>
             <View style={styles.options}>
               {BACKGROUND_PRESETS.map((preset) => {
-                const swatchColor = isDark ? preset.dark : preset.light;
+                const swatchColor = preset.light;
                 const selected = appearance.backgroundPreset === preset.id;
                 return (
                   <Pressable
@@ -93,13 +88,13 @@ export default function SettingScreen() {
                     onPress={() => void selectBackground(preset.id)}
                     style={[
                       styles.option,
-                      { borderColor: selected ? '#EF985C' : colors.border },
+                      { borderColor: selected ? Palette.primary : colors.border },
                     ]}>
                     <View style={[styles.swatch, { backgroundColor: swatchColor }]} />
                     <Text style={[styles.optionLabel, { color: appearance.boxTextColor }]}>
                       {preset.label}
                     </Text>
-                    {selected && <Text style={[styles.checkmark, { color: '#EF985C' }]}>✓</Text>}
+                    {selected && <Text style={[styles.checkmark, { color: Palette.primary }]}>✓</Text>}
                   </Pressable>
                 );
               })}
@@ -117,7 +112,7 @@ export default function SettingScreen() {
             </View>
             <View style={styles.options}>
               {BOX_TEXT_PRESETS.map((preset) => {
-                const swatchColor = isDark ? preset.dark : preset.light;
+                const swatchColor = preset.light;
                 const selected = appearance.boxTextPreset === preset.id;
                 return (
                   <Pressable
@@ -128,7 +123,7 @@ export default function SettingScreen() {
                     onPress={() => void selectBoxText(preset.id)}
                     style={[
                       styles.option,
-                      { borderColor: selected ? '#EF985C' : colors.border },
+                      { borderColor: selected ? Palette.primary : colors.border },
                     ]}>
                     <View
                       style={[
@@ -144,7 +139,7 @@ export default function SettingScreen() {
                     <Text style={[styles.optionLabel, { color: appearance.boxTextColor }]}>
                       {preset.label}
                     </Text>
-                    {selected && <Text style={[styles.checkmark, { color: '#EF985C' }]}>✓</Text>}
+                    {selected && <Text style={[styles.checkmark, { color: Palette.primary }]}>✓</Text>}
                   </Pressable>
                 );
               })}
@@ -223,6 +218,7 @@ const styles = StyleSheet.create({
   section: {
     borderRadius: 22,
     padding: 18,
+    ...CardShadow,
   },
   sectionHeading: {
     gap: 4,
@@ -275,6 +271,7 @@ const styles = StyleSheet.create({
   preview: {
     borderRadius: 22,
     padding: 18,
+    ...CardShadow,
   },
   previewEyebrow: {
     fontSize: 9,
@@ -292,7 +289,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   error: {
-    color: '#B8423C',
+    color: '#D9557A',
     fontSize: 12,
   },
   saving: {
