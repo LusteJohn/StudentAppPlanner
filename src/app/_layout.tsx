@@ -1,8 +1,8 @@
-import { DarkTheme, DefaultTheme, ThemeProvider } from "expo-router";
+import { DefaultTheme, ThemeProvider } from "expo-router";
 import { TabList, TabSlot, Tabs } from "expo-router/ui";
 import * as SplashScreen from "expo-splash-screen";
 import { useEffect } from "react";
-import { StyleSheet, useColorScheme } from "react-native";
+import { StyleSheet } from "react-native";
 
 import { AnimatedSplashOverlay } from "@/components/animated-icon";
 import { TabBar, TabButton, TabTrigger } from "@/components/bottom-nav";
@@ -33,8 +33,6 @@ function RootTabs() {
 }
 
 export default function TabLayout() {
-  const colorScheme = useColorScheme();
-
   useEffect(() => {
     void initializeDatabase().catch((error: unknown) => {
       console.error("Failed to initialize the local database.", error);
@@ -42,7 +40,7 @@ export default function TabLayout() {
   }, []);
 
   return (
-    <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DefaultTheme}>
+    <ThemeProvider value={DefaultTheme}>
       <AppearanceProvider>
         <AnimatedSplashOverlay />
         <RootTabs />
