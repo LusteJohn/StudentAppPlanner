@@ -17,6 +17,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { profileRouter } from '@/backend/profile/router';
 import type { StudentProfile, StudentProfileInput } from '@/backend/profile/profileModel';
+import { Palette } from '@/constants/theme';
 import { useAppearance } from '@/contexts/appearance-context';
 
 type ProfileForm = {
@@ -37,37 +38,25 @@ const EMPTY_FORM: ProfileForm = {
   year_level: '',
 };
 
+const PASTEL = {
+  background: Palette.backgroundTop,
+  surface: Palette.surface,
+  surfaceAlt: Palette.surfaceMuted,
+  text: Palette.ink,
+  muted: Palette.muted,
+  border: Palette.border,
+  lavender: Palette.primary,
+  lavenderSoft: Palette.primaryTint,
+  orange: Palette.peach,
+  orangeSoft: Palette.peachSoft,
+  dark: Palette.primaryDeep,
+  danger: '#D9557A',
+  dangerSoft: '#FCE4EC',
+} as const;
+
 const COLORS = {
-  light: {
-    background: '#F6EBDD',
-    surface: '#FFFDF9',
-    surfaceAlt: '#F8F3ED',
-    text: '#242329',
-    muted: '#77747B',
-    border: '#EAE1D8',
-    lavender: '#8583DF',
-    lavenderSoft: '#EBEAFB',
-    orange: '#EF985C',
-    orangeSoft: '#FFF0E4',
-    dark: '#282A30',
-    danger: '#B8423C',
-    dangerSoft: '#FDECEA',
-  },
-  dark: {
-    background: '#18191D',
-    surface: '#24252B',
-    surfaceAlt: '#2D2E35',
-    text: '#F5F1EC',
-    muted: '#B1ADB5',
-    border: '#3A3B43',
-    lavender: '#A5A3FF',
-    lavenderSoft: '#34334F',
-    orange: '#F0A36D',
-    orangeSoft: '#44352D',
-    dark: '#111216',
-    danger: '#FF9A91',
-    dangerSoft: '#482C2C',
-  },
+  light: PASTEL,
+  dark: PASTEL,
 } as const;
 
 function initials(name: string): string {
