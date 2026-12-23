@@ -130,6 +130,24 @@ export default function HomeScreen() {
             </View>
           )}
 
+          <Link href="/subject" asChild>
+            <Pressable
+              accessibilityRole="button"
+              style={StyleSheet.flatten([styles.actionCard, CardShadow])}>
+              <View style={[styles.actionIcon, { backgroundColor: Palette.mintSoft }]}>
+                <Text style={[styles.actionEmoji, { color: Palette.mint }]}>▤</Text>
+              </View>
+              <View style={styles.actionCopy}>
+                <Text style={[styles.actionEyebrow, { color: Palette.mint }]}>YOUR SUBJECTS</Text>
+                <Text style={styles.actionTitle}>Manage subjects</Text>
+                <Text style={styles.actionDescription}>
+                  Add subjects, codes, instructors and colors.
+                </Text>
+              </View>
+              <Text style={styles.actionArrow}>↗</Text>
+            </Pressable>
+          </Link>
+
           <Link href="/profile" asChild>
             <Pressable
               accessibilityRole="button"

@@ -1,10 +1,15 @@
 import { initializeDatabase } from '@/database';
 
+export const EDUCATION_LEVELS = ['elementary', 'high_school', 'college'] as const;
+
+export type EducationLevel = (typeof EDUCATION_LEVELS)[number];
+
 export type StudentProfile = {
   id: number;
   full_name: string;
   email: string | null;
   student_number: string | null;
+  education_level: EducationLevel;
   school: string | null;
   program: string | null;
   year_level: number | null;
@@ -16,6 +21,7 @@ export type StudentProfileInput = {
   full_name: string;
   email: string | null;
   student_number: string | null;
+  education_level: EducationLevel;
   school: string | null;
   program: string | null;
   year_level: number | null;
@@ -37,11 +43,13 @@ export class ProfileModel {
   async create(input: StudentProfileInput): Promise<StudentProfile> {
     const database = await initializeDatabase();
     const result = await database.runAsync(
-      `INSERT INTO profiles (full_name, email, student_number, school, program, year_level)
-       VALUES (?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO profiles
+         (full_name, email, student_number, education_level, school, program, year_level)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
       input.full_name,
       input.email,
       input.student_number,
+      input.education_level,
       input.school,
       input.program,
       input.year_level
@@ -59,12 +67,13 @@ export class ProfileModel {
     const database = await initializeDatabase();
     const result = await database.runAsync(
       `UPDATE profiles
-       SET full_name = ?, email = ?, student_number = ?, school = ?, program = ?,
-           year_level = ?, updated_at = CURRENT_TIMESTAMP
+       SET full_name = ?, email = ?, student_number = ?, education_level = ?, school = ?,
+           program = ?, year_level = ?, updated_at = CURRENT_TIMESTAMP
        WHERE id = ?`,
       input.full_name,
       input.email,
       input.student_number,
+      input.education_level,
       input.school,
       input.program,
       input.year_level,

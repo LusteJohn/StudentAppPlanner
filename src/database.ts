@@ -15,6 +15,8 @@ CREATE TABLE IF NOT EXISTS profiles (
   full_name TEXT NOT NULL,
   email TEXT,
   student_number TEXT UNIQUE,
+  education_level TEXT NOT NULL DEFAULT 'college'
+    CHECK (education_level IN ('elementary', 'high_school', 'college')),
   school TEXT,
   program TEXT,
   year_level INTEGER CHECK (year_level IS NULL OR year_level > 0),
@@ -128,6 +130,12 @@ async function runMigrations(database: SQLiteDatabase): Promise<void> {
   if (!(await columnExists(database, 'subjects', 'is_archived'))) {
     await database.execAsync(
       'ALTER TABLE subjects ADD COLUMN is_archived INTEGER NOT NULL DEFAULT 0'
+    );
+  }
+
+  if (!(await columnExists(database, 'profiles', 'education_level'))) {
+    await database.execAsync(
+      "ALTER TABLE profiles ADD COLUMN education_level TEXT NOT NULL DEFAULT 'college'"
     );
   }
 }

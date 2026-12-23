@@ -20,6 +20,9 @@ function RootTabs() {
           <TabTrigger name="index" href="/" asChild>
             <TabButton icon="home" label="Home" />
           </TabTrigger>
+          <TabTrigger name="subject" href="/subject" asChild>
+            <TabButton icon="albums" label="Subjects" />
+          </TabTrigger>
           <TabTrigger name="profile" href="/profile" asChild>
             <TabButton icon="person-circle" label="Profile" />
           </TabTrigger>

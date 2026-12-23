@@ -1,4 +1,10 @@
-import { ProfileModel, type StudentProfile, type StudentProfileInput } from './profileModel';
+import {
+  EDUCATION_LEVELS,
+  ProfileModel,
+  type EducationLevel,
+  type StudentProfile,
+  type StudentProfileInput,
+} from './profileModel';
 
 export class ProfileController {
   constructor(private readonly model = new ProfileModel()) {}
@@ -37,6 +43,10 @@ export class ProfileController {
       throw new Error('Student name is required.');
     }
 
+    if (!EDUCATION_LEVELS.includes(input.education_level)) {
+      throw new Error('Choose an education level: elementary, high school, or college.');
+    }
+
     if (input.year_level !== null && (!Number.isInteger(input.year_level) || input.year_level < 1)) {
       throw new Error('Year level must be a positive whole number.');
     }
@@ -50,6 +60,7 @@ export class ProfileController {
       full_name: fullName,
       email,
       student_number: this.clean(input.student_number),
+      education_level: input.education_level as EducationLevel,
       school: this.clean(input.school),
       program: this.clean(input.program),
       year_level: input.year_level,
