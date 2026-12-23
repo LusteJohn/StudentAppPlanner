@@ -16,7 +16,11 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { profileRouter } from '@/backend/profile/router';
-import type { StudentProfile, StudentProfileInput } from '@/backend/profile/profileModel';
+import type {
+  EducationLevel,
+  StudentProfile,
+  StudentProfileInput,
+} from '@/backend/profile/profileModel';
 import { Palette } from '@/constants/theme';
 import { useAppearance } from '@/contexts/appearance-context';
 
@@ -24,6 +28,7 @@ type ProfileForm = {
   full_name: string;
   email: string;
   student_number: string;
+  education_level: EducationLevel;
   school: string;
   program: string;
   year_level: string;
@@ -33,10 +38,31 @@ const EMPTY_FORM: ProfileForm = {
   full_name: '',
   email: '',
   student_number: '',
+  education_level: 'college',
   school: '',
   program: '',
   year_level: '',
 };
+
+const EDUCATION_OPTIONS: { value: EducationLevel; label: string }[] = [
+  { value: 'elementary', label: 'Elementary' },
+  { value: 'high_school', label: 'High school' },
+  { value: 'college', label: 'College' },
+];
+
+function educationLabel(level: EducationLevel): string {
+  return EDUCATION_OPTIONS.find((option) => option.value === level)?.label ?? 'College';
+}
+
+function yearLevelLabel(level: EducationLevel): string {
+  if (level === 'college') return 'Year level';
+  return 'Grade level';
+}
+
+function yearLevelPlaceholder(level: EducationLevel): string {
+  if (level === 'college') return 'e.g. 1';
+  return 'e.g. 6';
+}
 
 const PASTEL = {
   background: Palette.backgroundTop,
@@ -174,6 +200,7 @@ export default function ProfileScreen() {
       full_name: profile.full_name,
       email: profile.email ?? '',
       student_number: profile.student_number ?? '',
+      education_level: profile.education_level ?? 'college',
       school: profile.school ?? '',
       program: profile.program ?? '',
       year_level: profile.year_level?.toString() ?? '',
@@ -195,8 +222,9 @@ export default function ProfileScreen() {
       full_name: form.full_name,
       email: form.email,
       student_number: form.student_number,
+      education_level: form.education_level,
       school: form.school,
-      program: form.program,
+      program: form.education_level === 'college' ? form.program : '',
       year_level: yearLevel ? Number(yearLevel) : null,
     };
 
@@ -361,8 +389,17 @@ export default function ProfileScreen() {
                         </Text>
                         <Text
                           style={[styles.profileSubheading, { color: appearance.boxTextColor }]}>
-                          {profile.program || 'Student'} ·{' '}
-                          {profile.year_level ? `Year ${profile.year_level}` : 'Year level not set'}
+                          {[
+                            educationLabel(profile.education_level),
+                            profile.education_level === 'college' ? profile.program : null,
+                            profile.year_level
+                              ? profile.education_level === 'college'
+                                ? `Year ${profile.year_level}`
+                                : `Grade ${profile.year_level}`
+                              : null,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ') || 'Student'}
                         </Text>
                       </View>
                       <View style={[styles.profileMarker, { backgroundColor: colors.orangeSoft }]}>
@@ -502,6 +539,28 @@ export default function ProfileScreen() {
               contentContainerStyle={styles.modalFormContent}
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}>
+              <View style={styles.segmentBlock}>
+                <Text style={styles.fieldLabel}>Education level</Text>
+                <View style={styles.segmented}>
+                  {EDUCATION_OPTIONS.map((option) => {
+                    const selected = form.education_level === option.value;
+                    return (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityState={{ selected }}
+                        key={option.value}
+                        onPress={() =>
+                          setForm((current) => ({ ...current, education_level: option.value }))
+                        }
+                        style={[styles.segment, selected && styles.segmentActive]}>
+                        <Text style={[styles.segmentText, selected && styles.segmentTextActive]}>
+                          {option.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
               <FormField
                 label="Full name"
                 onChangeText={(full_name) => setForm((current) => ({ ...current, full_name }))}
@@ -528,26 +587,30 @@ export default function ProfileScreen() {
               <FormField
                 label="School"
                 onChangeText={(school) => setForm((current) => ({ ...current, school }))}
-                placeholder="School or university"
+                placeholder={
+                  form.education_level === 'college' ? 'School or university' : 'School name'
+                }
                 value={form.school}
               />
               <View style={styles.formRow}>
-                <View style={styles.formColumn}>
-                  <FormField
-                    label="Program"
-                    onChangeText={(program) => setForm((current) => ({ ...current, program }))}
-                    placeholder="e.g. Computer Science"
-                    value={form.program}
-                  />
-                </View>
+                {form.education_level === 'college' && (
+                  <View style={styles.formColumn}>
+                    <FormField
+                      label="Program (optional)"
+                      onChangeText={(program) => setForm((current) => ({ ...current, program }))}
+                      placeholder="e.g. Computer Science"
+                      value={form.program}
+                    />
+                  </View>
+                )}
                 <View style={styles.formColumn}>
                   <FormField
                     keyboardType="number-pad"
-                    label="Year level"
+                    label={yearLevelLabel(form.education_level)}
                     onChangeText={(year_level) =>
                       setForm((current) => ({ ...current, year_level }))
                     }
-                    placeholder="e.g. 1"
+                    placeholder={yearLevelPlaceholder(form.education_level)}
                     value={form.year_level}
                   />
                 </View>
@@ -994,6 +1057,34 @@ const styles = StyleSheet.create({
   field: {
     flex: 1,
     gap: 6,
+  },
+  segmentBlock: {
+    gap: 6,
+  },
+  segmented: {
+    backgroundColor: Palette.surfaceMuted,
+    borderRadius: 13,
+    flexDirection: 'row',
+    gap: 4,
+    padding: 4,
+  },
+  segment: {
+    alignItems: 'center',
+    borderRadius: 10,
+    flex: 1,
+    paddingVertical: 9,
+  },
+  segmentActive: {
+    backgroundColor: Palette.primary,
+  },
+  segmentText: {
+    color: Palette.inkSoft,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  segmentTextActive: {
+    color: Palette.onPrimary,
+    fontWeight: '800',
   },
   fieldLabel: {
     fontSize: 11,
