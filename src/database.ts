@@ -46,7 +46,8 @@ CREATE TABLE IF NOT EXISTS class_schedules (
   start_time TEXT NOT NULL,
   end_time TEXT NOT NULL,
   location TEXT,
-  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS assignments (
@@ -136,6 +137,12 @@ async function runMigrations(database: SQLiteDatabase): Promise<void> {
   if (!(await columnExists(database, 'profiles', 'education_level'))) {
     await database.execAsync(
       "ALTER TABLE profiles ADD COLUMN education_level TEXT NOT NULL DEFAULT 'college'"
+    );
+  }
+
+  if (!(await columnExists(database, 'class_schedules', 'updated_at'))) {
+    await database.execAsync(
+      'ALTER TABLE class_schedules ADD COLUMN updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP'
     );
   }
 }
