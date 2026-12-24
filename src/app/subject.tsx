@@ -16,11 +16,14 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { profileRouter } from '@/backend/profile/router';
 import type { StudentProfile } from '@/backend/profile/profileModel';
+import { classScheduleRouter } from '@/backend/schedule/router';
+import type { Weekday } from '@/backend/schedule/classScheduleModel';
 import {
   subjectRouter,
 } from '@/backend/subject/router';
 import type { Subject, SubjectActivity, SubjectInput } from '@/backend/subject/subjectModel';
 import { CardShadow, Palette } from '@/constants/theme';
+import { initializeDatabase } from '@/database';
 import { useAppearance } from '@/contexts/appearance-context';
 
 const COLOR_CHOICES = [
@@ -57,6 +60,34 @@ const ACTIVITY_LABELS: Record<SubjectActivity['kind'], string> = {
   schedule: 'Class',
   note: 'Note',
   event: 'Event',
+};
+
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+type AssignKind = 'class' | 'assignment' | 'note';
+
+type AssignForm = {
+  weekday: number;
+  start_time: string;
+  end_time: string;
+  location: string;
+  title: string;
+  description: string;
+  due_at: string;
+  priority: 'low' | 'normal' | 'high';
+  content: string;
+};
+
+const EMPTY_ASSIGN_FORM: AssignForm = {
+  weekday: 1,
+  start_time: '09:00',
+  end_time: '10:00',
+  location: '',
+  title: '',
+  description: '',
+  due_at: '',
+  priority: 'normal',
+  content: '',
 };
 
 function getErrorMessage(error: unknown): string {
@@ -100,6 +131,10 @@ export default function SubjectScreen() {
   const [error, setError] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [activities, setActivities] = useState<Record<number, SubjectActivity[]>>({});
+  const [assignTarget, setAssignTarget] = useState<Subject | null>(null);
+  const [showAssign, setShowAssign] = useState(false);
+  const [assignKind, setAssignKind] = useState<AssignKind>('class');
+  const [assignForm, setAssignForm] = useState<AssignForm>(EMPTY_ASSIGN_FORM);
 
   const loadSubjects = useCallback(async (id: number, includeArchived = true) => {
     setError(null);
@@ -248,6 +283,89 @@ export default function SubjectScreen() {
     }
   };
 
+  const openAssign = (subject: Subject) => {
+    setAssignTarget(subject);
+    setAssignKind('class');
+    setAssignForm(EMPTY_ASSIGN_FORM);
+    setShowAssign(true);
+    setError(null);
+  };
+
+  const closeAssign = () => {
+    setShowAssign(false);
+    setAssignTarget(null);
+    setAssignForm(EMPTY_ASSIGN_FORM);
+  };
+
+  const saveAssign = async () => {
+    if (!assignTarget) return;
+
+    setBusy(true);
+    setError(null);
+    try {
+      if (assignKind === 'class') {
+        await classScheduleRouter.create(
+          {
+            subject_id: assignTarget.id,
+            weekday: assignForm.weekday as Weekday,
+            start_time: assignForm.start_time,
+            end_time: assignForm.end_time,
+            location: assignForm.location.trim() || null,
+          },
+          { profileId: assignTarget.profile_id }
+        );
+      } else {
+        const database = await initializeDatabase();
+        if (assignKind === 'assignment') {
+          if (!assignForm.title.trim()) {
+            throw new Error('Assignment title is required.');
+          }
+          await database.runAsync(
+            `INSERT INTO assignments (subject_id, title, description, due_at, priority)
+             VALUES (?, ?, ?, ?, ?)`,
+            assignTarget.id,
+            assignForm.title.trim(),
+            assignForm.description.trim() || null,
+            assignForm.due_at.trim() || null,
+            assignForm.priority
+          );
+        } else {
+          if (!assignForm.title.trim()) {
+            throw new Error('Note title is required.');
+          }
+          await database.runAsync(
+            'INSERT INTO study_notes (subject_id, title, content) VALUES (?, ?, ?)',
+            assignTarget.id,
+            assignForm.title.trim(),
+            assignForm.content.trim() || ''
+          );
+        }
+      }
+
+      const targetId = assignTarget.id;
+      const profile = assignTarget.profile_id;
+      closeAssign();
+      // refresh activities for the subject so the new record shows up
+      setActivities((current) => {
+        const next = { ...current };
+        delete next[targetId];
+        return next;
+      });
+      if (expandedId === targetId) {
+        const list = await subjectRouter.listActivities(targetId);
+        setActivities((current) => ({ ...current, [targetId]: list }));
+      }
+      if (profileId === null) {
+        setProfileId(profile);
+      }
+      await loadSubjects(profile);
+    } catch (assignError: unknown) {
+      setError(getErrorMessage(assignError));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const activeSubjects = subjects.filter((subject) => !subject.is_archived);
   const archivedSubjects = subjects.filter((subject) => subject.is_archived);
 
@@ -313,6 +431,7 @@ export default function SubjectScreen() {
                   key={subject.id}
                   activities={activities[subject.id]}
                   expanded={expandedId === subject.id}
+                  onAssign={() => openAssign(subject)}
                   onDelete={() => void removeSubject(subject.id)}
                   onEdit={() => openEdit(subject)}
                   onToggleActivities={() => void toggleActivities(subject.id)}
@@ -329,6 +448,7 @@ export default function SubjectScreen() {
                       key={subject.id}
                       activities={activities[subject.id]}
                       expanded={expandedId === subject.id}
+                      onAssign={() => openAssign(subject)}
                       onDelete={() => void removeSubject(subject.id)}
                       onEdit={() => openEdit(subject)}
                       onToggleActivities={() => void toggleActivities(subject.id)}
@@ -462,6 +582,203 @@ export default function SubjectScreen() {
           </View>
         </KeyboardAvoidingView>
       </Modal>
+
+      <Modal animationType="fade" onRequestClose={closeAssign} transparent visible={showAssign}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={styles.modalContainer}>
+          <Pressable
+            accessibilityLabel="Close assign form"
+            onPress={closeAssign}
+            style={styles.modalBackdrop}
+          />
+          <View style={styles.modalCard}>
+            <View style={styles.formHeading}>
+              <View style={styles.formHeadingText}>
+                <Text style={styles.formTitle}>Assign to {assignTarget?.name ?? 'subject'}</Text>
+                <Text style={styles.formCaption}>Add a class, assignment, or note.</Text>
+              </View>
+              <Pressable
+                accessibilityLabel="Close assign form"
+                accessibilityRole="button"
+                disabled={busy}
+                onPress={closeAssign}
+                style={styles.closeButton}>
+                <Text style={styles.closeButtonText}>×</Text>
+              </Pressable>
+            </View>
+
+            <View style={styles.segmented}>
+              {(['class', 'assignment', 'note'] as AssignKind[]).map((kind) => {
+                const selected = assignKind === kind;
+                return (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ selected }}
+                    key={kind}
+                    onPress={() => setAssignKind(kind)}
+                    style={[styles.segment, selected && styles.segmentActive]}>
+                    <Text style={[styles.segmentText, selected && styles.segmentTextActive]}>
+                      {kind === 'class' ? 'Class' : kind === 'assignment' ? 'Assignment' : 'Note'}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            <ScrollView
+              contentContainerStyle={styles.modalFormContent}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+              style={styles.modalScroll}>
+              {assignKind === 'class' && (
+                <>
+                  <View style={styles.field}>
+                    <Text style={styles.fieldLabel}>Weekday</Text>
+                    <View style={styles.weekdayRow}>
+                      {WEEKDAYS.map((label, index) => {
+                        const selected = assignForm.weekday === index;
+                        return (
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityState={{ selected }}
+                            key={label}
+                            onPress={() => setAssignForm((c) => ({ ...c, weekday: index }))}
+                            style={[styles.weekdayChip, selected && styles.segmentActive]}>
+                            <Text
+                              style={[
+                                styles.segmentText,
+                                selected && styles.segmentTextActive,
+                              ]}>
+                              {label.slice(0, 3)}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  </View>
+                  <View style={styles.formRow}>
+                    <View style={styles.formColumn}>
+                      <FormField
+                        autoCapitalize="none"
+                        keyboardType="numbers-and-punctuation"
+                        label="Start time"
+                        onChangeText={(start_time) =>
+                          setAssignForm((c) => ({ ...c, start_time }))
+                        }
+                        placeholder="09:00"
+                        value={assignForm.start_time}
+                      />
+                    </View>
+                    <View style={styles.formColumn}>
+                      <FormField
+                        autoCapitalize="none"
+                        keyboardType="numbers-and-punctuation"
+                        label="End time"
+                        onChangeText={(end_time) => setAssignForm((c) => ({ ...c, end_time }))}
+                        placeholder="10:30"
+                        value={assignForm.end_time}
+                      />
+                    </View>
+                  </View>
+                  <FormField
+                    label="Location"
+                    onChangeText={(location) => setAssignForm((c) => ({ ...c, location }))}
+                    placeholder="e.g. Room 204"
+                    value={assignForm.location}
+                  />
+                </>
+              )}
+
+              {assignKind === 'assignment' && (
+                <>
+                  <FormField
+                    label="Assignment title"
+                    onChangeText={(title) => setAssignForm((c) => ({ ...c, title }))}
+                    placeholder="e.g. Problem set 1"
+                    value={assignForm.title}
+                  />
+                  <FormField
+                    label="Description"
+                    onChangeText={(description) => setAssignForm((c) => ({ ...c, description }))}
+                    placeholder="Optional details"
+                    value={assignForm.description}
+                  />
+                  <FormField
+                    autoCapitalize="none"
+                    label="Due date (YYYY-MM-DD)"
+                    onChangeText={(due_at) => setAssignForm((c) => ({ ...c, due_at }))}
+                    placeholder="2026-01-15"
+                    value={assignForm.due_at}
+                  />
+                  <View style={styles.field}>
+                    <Text style={styles.fieldLabel}>Priority</Text>
+                    <View style={styles.segmented}>
+                      {(['low', 'normal', 'high'] as const).map((priority) => {
+                        const selected = assignForm.priority === priority;
+                        return (
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityState={{ selected }}
+                            key={priority}
+                            onPress={() => setAssignForm((c) => ({ ...c, priority }))}
+                            style={[styles.segment, selected && styles.segmentActive]}>
+                            <Text
+                              style={[
+                                styles.segmentText,
+                                selected && styles.segmentTextActive,
+                              ]}>
+                              {priority}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  </View>
+                </>
+              )}
+
+              {assignKind === 'note' && (
+                <>
+                  <FormField
+                    label="Note title"
+                    onChangeText={(title) => setAssignForm((c) => ({ ...c, title }))}
+                    placeholder="e.g. Chapter 3 summary"
+                    value={assignForm.title}
+                  />
+                  <FormField
+                    label="Content"
+                    onChangeText={(content) => setAssignForm((c) => ({ ...c, content }))}
+                    placeholder="Write your note…"
+                    value={assignForm.content}
+                  />
+                </>
+              )}
+            </ScrollView>
+
+            <View style={styles.formActions}>
+              <Pressable
+                accessibilityRole="button"
+                disabled={busy}
+                onPress={closeAssign}
+                style={styles.formCancel}>
+                <Text style={styles.formCancelText}>Cancel</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                disabled={busy}
+                onPress={() => void saveAssign()}
+                style={[styles.formSave, busy && styles.disabled]}>
+                {busy ? (
+                  <ActivityIndicator color={Palette.onPrimary} />
+                ) : (
+                  <Text style={styles.formSaveText}>Save</Text>
+                )}
+              </Pressable>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
     </View>
   );
 }
@@ -474,6 +791,7 @@ type SubjectCardProps = {
   onToggleArchive: () => void;
   onDelete: () => void;
   onToggleActivities: () => void;
+  onAssign: () => void;
 };
 
 function SubjectCard({
@@ -484,6 +802,7 @@ function SubjectCard({
   onToggleArchive,
   onDelete,
   onToggleActivities,
+  onAssign,
 }: SubjectCardProps) {
   const color = subject.color ?? Palette.primary;
   const archived = Boolean(subject.is_archived);
@@ -511,6 +830,9 @@ function SubjectCard({
       </View>
 
       <View style={styles.cardActions}>
+        <Pressable accessibilityRole="button" onPress={onAssign} style={styles.cardAction}>
+          <Text style={styles.cardActionText}>＋ Assign</Text>
+        </Pressable>
         <Pressable accessibilityRole="button" onPress={onEdit} style={styles.cardAction}>
           <Text style={styles.cardActionText}>Edit</Text>
         </Pressable>
@@ -828,6 +1150,43 @@ const styles = StyleSheet.create({
     color: Palette.muted,
     fontSize: 11,
     fontWeight: '700',
+  },
+  segmented: {
+    backgroundColor: Palette.surfaceMuted,
+    borderRadius: 13,
+    flexDirection: 'row',
+    gap: 4,
+    marginBottom: 4,
+    padding: 4,
+  },
+  segment: {
+    alignItems: 'center',
+    borderRadius: 10,
+    flex: 1,
+    paddingVertical: 9,
+  },
+  segmentActive: {
+    backgroundColor: Palette.primary,
+  },
+  segmentText: {
+    color: Palette.inkSoft,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  segmentTextActive: {
+    color: Palette.onPrimary,
+    fontWeight: '800',
+  },
+  weekdayRow: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  weekdayChip: {
+    alignItems: 'center',
+    backgroundColor: Palette.surfaceMuted,
+    borderRadius: 10,
+    flex: 1,
+    paddingVertical: 9,
   },
   input: {
     backgroundColor: Palette.surfaceMuted,
