@@ -148,6 +148,26 @@ export default function HomeScreen() {
             </Pressable>
           </Link>
 
+          <Link href="/learning-materials" asChild>
+            <Pressable
+              accessibilityRole="button"
+              style={StyleSheet.flatten([styles.actionCard, CardShadow])}>
+              <View style={[styles.actionIcon, { backgroundColor: Palette.pinkSoft }]}>
+                <Text style={[styles.actionEmoji, { color: Palette.pink }]}>▣</Text>
+              </View>
+              <View style={styles.actionCopy}>
+                <Text style={[styles.actionEyebrow, { color: Palette.pink }]}>
+                  LEARNING MATERIALS
+                </Text>
+                <Text style={styles.actionTitle}>Upload PDFs</Text>
+                <Text style={styles.actionDescription}>
+                  Add PDFs to a subject for AI review.
+                </Text>
+              </View>
+              <Text style={styles.actionArrow}>↗</Text>
+            </Pressable>
+          </Link>
+
           <Link href="/profile" asChild>
             <Pressable
               accessibilityRole="button"

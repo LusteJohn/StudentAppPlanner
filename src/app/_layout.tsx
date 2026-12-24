@@ -23,6 +23,9 @@ function RootTabs() {
           <TabTrigger name="subject" href="/subject" asChild>
             <TabButton icon="albums" label="Subjects" />
           </TabTrigger>
+          <TabTrigger name="learning-materials" href="/learning-materials" asChild>
+            <TabButton icon="document-text" label="Materials" />
+          </TabTrigger>
           <TabTrigger name="profile" href="/profile" asChild>
             <TabButton icon="person-circle" label="Profile" />
           </TabTrigger>
