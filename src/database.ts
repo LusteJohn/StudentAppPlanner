@@ -124,6 +124,38 @@ CREATE TABLE IF NOT EXISTS study_sessions (
   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE IF NOT EXISTS examinations (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  subject_id INTEGER NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  exam_type TEXT
+    CHECK (exam_type IS NULL OR exam_type IN ('quiz', 'midterm', 'final', 'project', 'other')),
+  description TEXT,
+  exam_date TEXT NOT NULL,
+  start_time TEXT,
+  end_time TEXT,
+  location TEXT,
+  weight REAL CHECK (weight IS NULL OR weight >= 0),
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS examination_results (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  examination_id INTEGER NOT NULL REFERENCES examinations(id) ON DELETE CASCADE,
+  score REAL NOT NULL,
+  max_score REAL NOT NULL DEFAULT 100 CHECK (max_score > 0),
+  grade TEXT,
+  remarks TEXT,
+  recorded_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_examinations_subject_date
+  ON examinations(subject_id, exam_date);
+CREATE INDEX IF NOT EXISTS idx_examination_results_exam
+  ON examination_results(examination_id);
+
 CREATE INDEX IF NOT EXISTS idx_subjects_profile_id
   ON subjects(profile_id);
 CREATE INDEX IF NOT EXISTS idx_class_schedules_subject_weekday
