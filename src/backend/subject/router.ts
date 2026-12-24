@@ -2,6 +2,7 @@ import { SubjectController } from './subjectController';
 import type {
   Subject,
   SubjectActivity,
+  SubjectActivityCounts,
   SubjectInput,
   SubjectListOptions,
 } from './subjectModel';
@@ -39,6 +40,10 @@ export class SubjectRouter {
 
   listActivities(subjectId: number): Promise<SubjectActivity[]> {
     return this.controller.listActivities(subjectId);
+  }
+
+  countActivities(subjectId: number): Promise<SubjectActivityCounts> {
+    return this.controller.countActivities(subjectId);
   }
 }
 
