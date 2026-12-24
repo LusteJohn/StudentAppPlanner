@@ -151,10 +151,149 @@ CREATE TABLE IF NOT EXISTS examination_results (
   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE IF NOT EXISTS learning_materials (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+  subject_id INTEGER REFERENCES subjects(id) ON DELETE SET NULL,
+  title TEXT NOT NULL,
+  file_name TEXT NOT NULL,
+  storage_path TEXT NOT NULL,
+  file_size INTEGER CHECK (file_size IS NULL OR file_size >= 0),
+  page_count INTEGER CHECK (page_count IS NULL OR page_count >= 0),
+  checksum TEXT,
+  processing_status TEXT NOT NULL DEFAULT 'pending'
+    CHECK (processing_status IN ('pending', 'processing', 'completed', 'failed')),
+  uploaded_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  processed_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS material_pages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  material_id INTEGER NOT NULL REFERENCES learning_materials(id) ON DELETE CASCADE,
+  page_number INTEGER NOT NULL CHECK (page_number > 0),
+  extracted_text TEXT NOT NULL DEFAULT '',
+  UNIQUE (material_id, page_number)
+);
+
+CREATE TABLE IF NOT EXISTS material_topics (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  material_id INTEGER NOT NULL REFERENCES learning_materials(id) ON DELETE CASCADE,
+  topic_name TEXT NOT NULL,
+  description TEXT,
+  source_page_start INTEGER,
+  source_page_end INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS material_chunks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  material_id INTEGER NOT NULL REFERENCES learning_materials(id) ON DELETE CASCADE,
+  topic_id INTEGER REFERENCES material_topics(id) ON DELETE SET NULL,
+  chunk_index INTEGER NOT NULL,
+  content TEXT NOT NULL,
+  source_page_start INTEGER,
+  source_page_end INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS quiz_generation_jobs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+  material_id INTEGER NOT NULL REFERENCES learning_materials(id) ON DELETE CASCADE,
+  status TEXT NOT NULL DEFAULT 'pending'
+    CHECK (status IN ('pending', 'processing', 'completed', 'failed')),
+  error_message TEXT,
+  started_at TEXT,
+  completed_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS quizzes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+  material_id INTEGER REFERENCES learning_materials(id) ON DELETE SET NULL,
+  subject_id INTEGER REFERENCES subjects(id) ON DELETE SET NULL,
+  title TEXT NOT NULL,
+  topic_id INTEGER REFERENCES material_topics(id) ON DELETE SET NULL,
+  difficulty TEXT
+    CHECK (difficulty IS NULL OR difficulty IN ('easy', 'medium', 'hard')),
+  question_count INTEGER NOT NULL DEFAULT 0 CHECK (question_count >= 0),
+  quiz_status TEXT NOT NULL DEFAULT 'draft'
+    CHECK (quiz_status IN ('draft', 'published', 'archived')),
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS quiz_questions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  quiz_id INTEGER NOT NULL REFERENCES quizzes(id) ON DELETE CASCADE,
+  question_text TEXT NOT NULL,
+  question_type TEXT NOT NULL DEFAULT 'multiple_choice',
+  difficulty TEXT
+    CHECK (difficulty IS NULL OR difficulty IN ('easy', 'medium', 'hard')),
+  correct_answer TEXT,
+  explanation TEXT,
+  source_topic TEXT,
+  source_page_start INTEGER,
+  source_page_end INTEGER,
+  question_order INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS quiz_choices (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  question_id INTEGER NOT NULL REFERENCES quiz_questions(id) ON DELETE CASCADE,
+  choice_text TEXT NOT NULL,
+  choice_order INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS quiz_attempts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+  quiz_id INTEGER NOT NULL REFERENCES quizzes(id) ON DELETE CASCADE,
+  game_mode TEXT,
+  total_questions INTEGER NOT NULL DEFAULT 0 CHECK (total_questions >= 0),
+  correct_answers INTEGER NOT NULL DEFAULT 0 CHECK (correct_answers >= 0),
+  score REAL NOT NULL DEFAULT 0,
+  started_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  completed_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS quiz_answers (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  attempt_id INTEGER NOT NULL REFERENCES quiz_attempts(id) ON DELETE CASCADE,
+  question_id INTEGER NOT NULL REFERENCES quiz_questions(id) ON DELETE CASCADE,
+  selected_answer TEXT,
+  is_correct INTEGER NOT NULL DEFAULT 0 CHECK (is_correct IN (0, 1)),
+  response_time_seconds REAL CHECK (response_time_seconds IS NULL OR response_time_seconds >= 0)
+);
+
 CREATE INDEX IF NOT EXISTS idx_examinations_subject_date
   ON examinations(subject_id, exam_date);
 CREATE INDEX IF NOT EXISTS idx_examination_results_exam
   ON examination_results(examination_id);
+CREATE INDEX IF NOT EXISTS idx_learning_materials_user
+  ON learning_materials(user_id);
+CREATE INDEX IF NOT EXISTS idx_learning_materials_subject
+  ON learning_materials(subject_id);
+CREATE INDEX IF NOT EXISTS idx_material_pages_material
+  ON material_pages(material_id, page_number);
+CREATE INDEX IF NOT EXISTS idx_material_topics_material
+  ON material_topics(material_id);
+CREATE INDEX IF NOT EXISTS idx_material_chunks_material
+  ON material_chunks(material_id, chunk_index);
+CREATE INDEX IF NOT EXISTS idx_quiz_generation_jobs_material
+  ON quiz_generation_jobs(material_id);
+CREATE INDEX IF NOT EXISTS idx_quizzes_user
+  ON quizzes(user_id);
+CREATE INDEX IF NOT EXISTS idx_quizzes_material
+  ON quizzes(material_id);
+CREATE INDEX IF NOT EXISTS idx_quiz_questions_quiz
+  ON quiz_questions(quiz_id, question_order);
+CREATE INDEX IF NOT EXISTS idx_quiz_choices_question
+  ON quiz_choices(question_id, choice_order);
+CREATE INDEX IF NOT EXISTS idx_quiz_attempts_quiz
+  ON quiz_attempts(quiz_id);
+CREATE INDEX IF NOT EXISTS idx_quiz_attempts_user
+  ON quiz_attempts(user_id);
+CREATE INDEX IF NOT EXISTS idx_quiz_answers_attempt
+  ON quiz_answers(attempt_id);
 
 CREATE INDEX IF NOT EXISTS idx_subjects_profile_id
   ON subjects(profile_id);
