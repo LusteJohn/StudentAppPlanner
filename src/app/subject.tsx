@@ -21,7 +21,12 @@ import type { Weekday } from '@/backend/schedule/classScheduleModel';
 import {
   subjectRouter,
 } from '@/backend/subject/router';
-import type { Subject, SubjectActivity, SubjectInput } from '@/backend/subject/subjectModel';
+import type {
+  Subject,
+  SubjectActivity,
+  SubjectActivityCounts,
+  SubjectInput,
+} from '@/backend/subject/subjectModel';
 import { CardShadow, Palette } from '@/constants/theme';
 import { initializeDatabase } from '@/database';
 import { useAppearance } from '@/contexts/appearance-context';
@@ -66,10 +71,14 @@ const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Frida
 
 type AssignKind = 'class' | 'assignment' | 'note';
 
+type Meridiem = 'AM' | 'PM';
+
 type AssignForm = {
   weekday: number;
   start_time: string;
+  start_meridiem: Meridiem;
   end_time: string;
+  end_meridiem: Meridiem;
   location: string;
   title: string;
   description: string;
@@ -81,7 +90,9 @@ type AssignForm = {
 const EMPTY_ASSIGN_FORM: AssignForm = {
   weekday: 1,
   start_time: '09:00',
+  start_meridiem: 'AM',
   end_time: '10:00',
+  end_meridiem: 'AM',
   location: '',
   title: '',
   description: '',
@@ -89,6 +100,19 @@ const EMPTY_ASSIGN_FORM: AssignForm = {
   priority: 'normal',
   content: '',
 };
+
+/** Converts a "HH:MM" 24-hour time plus AM/PM into stored 24-hour "HH:MM". */
+function to24Hour(time: string, meridiem: Meridiem): string {
+  const match = /^(\d{1,2}):(\d{2})$/.exec(time.trim());
+  if (!match) return time.trim();
+  let hours = Number(match[1]);
+  const minutes = match[2];
+  hours = hours % 12;
+  if (meridiem === 'PM') {
+    hours += 12;
+  }
+  return `${String(hours).padStart(2, '0')}:${minutes}`;
+}
 
 function getErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'Something went wrong with your subjects.';
@@ -119,6 +143,57 @@ function FormField({ label, value, onChangeText, placeholder, autoCapitalize, ke
   );
 }
 
+const MERIDIEM_OPTIONS: Meridiem[] = ['AM', 'PM'];
+
+function MeridiemDropdown({
+  value,
+  onChange,
+  label,
+}: {
+  value: Meridiem;
+  onChange: (value: Meridiem) => void;
+  label: string;
+}) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <View style={styles.dropdown}>
+      <Pressable
+        accessibilityLabel={label}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        onPress={() => setOpen((current) => !current)}
+        style={styles.dropdownTrigger}>
+        <Text style={styles.dropdownValue}>{value}</Text>
+        <Text style={styles.dropdownCaret}>{open ? '▲' : '▼'}</Text>
+      </Pressable>
+
+      {open && (
+        <View style={styles.dropdownMenu}>
+          {MERIDIEM_OPTIONS.map((option) => {
+            const selected = option === value;
+            return (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ selected }}
+                key={option}
+                onPress={() => {
+                  onChange(option);
+                  setOpen(false);
+                }}
+                style={[styles.dropdownOption, selected && styles.dropdownOptionActive]}>
+                <Text style={[styles.dropdownOptionText, selected && styles.segmentTextActive]}>
+                  {option}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
+    </View>
+  );
+}
+
 export default function SubjectScreen() {
   const appearance = useAppearance();
   const [profileId, setProfileId] = useState<number | null>(null);
@@ -131,6 +206,7 @@ export default function SubjectScreen() {
   const [error, setError] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [activities, setActivities] = useState<Record<number, SubjectActivity[]>>({});
+  const [activityCounts, setActivityCounts] = useState<Record<number, SubjectActivityCounts>>({});
   const [assignTarget, setAssignTarget] = useState<Subject | null>(null);
   const [showAssign, setShowAssign] = useState(false);
   const [assignKind, setAssignKind] = useState<AssignKind>('class');
@@ -139,7 +215,25 @@ export default function SubjectScreen() {
   const loadSubjects = useCallback(async (id: number, includeArchived = true) => {
     setError(null);
     try {
-      setSubjects(await subjectRouter.list({ profileId: id, includeArchived }));
+      const loaded = await subjectRouter.list({ profileId: id, includeArchived });
+      setSubjects(loaded);
+
+      const countPairs = await Promise.all(
+        loaded.map(async (subject) => {
+          try {
+            return [subject.id, await subjectRouter.countActivities(subject.id)] as const;
+          } catch {
+            return [subject.id, null] as const;
+          }
+        })
+      );
+      const nextCounts: Record<number, SubjectActivityCounts> = {};
+      for (const [subjectId, counts] of countPairs) {
+        if (counts) {
+          nextCounts[subjectId] = counts;
+        }
+      }
+      setActivityCounts(nextCounts);
     } catch (loadError: unknown) {
       setError(getErrorMessage(loadError));
     }
@@ -308,8 +402,8 @@ export default function SubjectScreen() {
           {
             subject_id: assignTarget.id,
             weekday: assignForm.weekday as Weekday,
-            start_time: assignForm.start_time,
-            end_time: assignForm.end_time,
+            start_time: to24Hour(assignForm.start_time, assignForm.start_meridiem),
+            end_time: to24Hour(assignForm.end_time, assignForm.end_meridiem),
             location: assignForm.location.trim() || null,
           },
           { profileId: assignTarget.profile_id }
@@ -446,7 +540,8 @@ export default function SubjectScreen() {
                   {archivedSubjects.map((subject) => (
                     <SubjectCard
                       key={subject.id}
-                      activities={activities[subject.id]}
+                  activities={activities[subject.id]}
+                  counts={activityCounts[subject.id]}
                       expanded={expandedId === subject.id}
                       onAssign={() => openAssign(subject)}
                       onDelete={() => void removeSubject(subject.id)}
@@ -666,9 +761,18 @@ export default function SubjectScreen() {
                         onChangeText={(start_time) =>
                           setAssignForm((c) => ({ ...c, start_time }))
                         }
-                        placeholder="09:00"
+                        placeholder="9:00"
                         value={assignForm.start_time}
                       />
+                      <View style={styles.dropdownSpacer}>
+                        <MeridiemDropdown
+                          label="Start time AM or PM"
+                          onChange={(start_meridiem) =>
+                            setAssignForm((c) => ({ ...c, start_meridiem }))
+                          }
+                          value={assignForm.start_meridiem}
+                        />
+                      </View>
                     </View>
                     <View style={styles.formColumn}>
                       <FormField
@@ -679,6 +783,15 @@ export default function SubjectScreen() {
                         placeholder="10:30"
                         value={assignForm.end_time}
                       />
+                      <View style={styles.dropdownSpacer}>
+                        <MeridiemDropdown
+                          label="End time AM or PM"
+                          onChange={(end_meridiem) =>
+                            setAssignForm((c) => ({ ...c, end_meridiem }))
+                          }
+                          value={assignForm.end_meridiem}
+                        />
+                      </View>
                     </View>
                   </View>
                   <FormField
@@ -787,6 +900,7 @@ type SubjectCardProps = {
   subject: Subject;
   expanded: boolean;
   activities?: SubjectActivity[];
+  counts?: SubjectActivityCounts;
   onEdit: () => void;
   onToggleArchive: () => void;
   onDelete: () => void;
@@ -798,6 +912,7 @@ function SubjectCard({
   subject,
   expanded,
   activities,
+  counts,
   onEdit,
   onToggleArchive,
   onDelete,
@@ -837,7 +952,14 @@ function SubjectCard({
           <Text style={styles.cardActionText}>Edit</Text>
         </Pressable>
         <Pressable accessibilityRole="button" onPress={onToggleActivities} style={styles.cardAction}>
-          <Text style={styles.cardActionText}>{expanded ? 'Hide activities' : 'Activities'}</Text>
+          <View style={styles.activitiesLabel}>
+            <Text style={styles.cardActionText}>{expanded ? 'Hide activities' : 'Activities'}</Text>
+            {counts && counts.total > 0 && (
+              <View style={styles.countBadge}>
+                <Text style={styles.countBadgeText}>{counts.total}</Text>
+              </View>
+            )}
+          </View>
         </Pressable>
         <Pressable accessibilityRole="button" onPress={onToggleArchive} style={styles.cardAction}>
           <Text style={styles.cardActionText}>{archived ? 'Unarchive' : 'Archive'}</Text>
@@ -849,6 +971,16 @@ function SubjectCard({
 
       {expanded && (
         <View style={styles.activityList}>
+          {counts && (
+            <View style={styles.countSummary}>
+              <Text style={styles.countSummaryText}>
+                {counts.schedules} {counts.schedules === 1 ? 'class' : 'classes'} ·{' '}
+                {counts.assignments}{' '}
+                {counts.assignments === 1 ? 'assignment' : 'assignments'} · {counts.notes}{' '}
+                {counts.notes === 1 ? 'note' : 'notes'}
+              </Text>
+            </View>
+          )}
           {!activities ? (
             <Text style={styles.activityEmpty}>Loading activities…</Text>
           ) : activities.length === 0 ? (
@@ -1042,6 +1174,36 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
   },
+  activitiesLabel: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 6,
+  },
+  countBadge: {
+    alignItems: 'center',
+    backgroundColor: '#F58FC4',
+    borderRadius: 9,
+    justifyContent: 'center',
+    minWidth: 18,
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+  },
+  countBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  countSummary: {
+    backgroundColor: Palette.surfaceMuted,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  countSummaryText: {
+    color: Palette.inkSoft,
+    fontSize: 11,
+    fontWeight: '600',
+  },
   danger: {
     color: '#D9557A',
   },
@@ -1187,6 +1349,63 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     flex: 1,
     paddingVertical: 9,
+  },
+  dropdownSpacer: {
+    marginTop: 6,
+  },
+  dropdown: {
+    position: 'relative',
+    zIndex: 10,
+  },
+  dropdownTrigger: {
+    alignItems: 'center',
+    backgroundColor: Palette.surfaceMuted,
+    borderColor: Palette.border,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingHorizontal: 13,
+    paddingVertical: 11,
+  },
+  dropdownValue: {
+    color: Palette.ink,
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  dropdownCaret: {
+    color: Palette.muted,
+    fontSize: 10,
+  },
+  dropdownMenu: {
+    backgroundColor: Palette.surface,
+    borderColor: Palette.border,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    elevation: 8,
+    left: 0,
+    marginTop: 4,
+    overflow: 'hidden',
+    position: 'absolute',
+    right: 0,
+    shadowColor: '#8A78C8',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.18,
+    shadowRadius: 12,
+    top: '100%',
+    zIndex: 20,
+  },
+  dropdownOption: {
+    paddingHorizontal: 13,
+    paddingVertical: 11,
+  },
+  dropdownOptionActive: {
+    backgroundColor: Palette.primary,
+  },
+  dropdownOptionText: {
+    color: Palette.ink,
+    fontSize: 14,
+    fontWeight: '700',
   },
   input: {
     backgroundColor: Palette.surfaceMuted,
