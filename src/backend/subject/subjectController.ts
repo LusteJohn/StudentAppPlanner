@@ -2,6 +2,7 @@ import {
   SubjectModel,
   type Subject,
   type SubjectActivity,
+  type SubjectActivityCounts,
   type SubjectInput,
   type SubjectListOptions,
 } from './subjectModel';
@@ -48,6 +49,11 @@ export class SubjectController {
   listActivities(subjectId: number): Promise<SubjectActivity[]> {
     this.assertId(subjectId, 'subject');
     return this.model.listActivities(subjectId);
+  }
+
+  countActivities(subjectId: number): Promise<SubjectActivityCounts> {
+    this.assertId(subjectId, 'subject');
+    return this.model.countActivities(subjectId);
   }
 
   private validate(input: SubjectInput): SubjectInput {

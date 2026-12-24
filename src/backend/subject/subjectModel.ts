@@ -38,6 +38,14 @@ export type SubjectActivity = {
   occurred_at: string | null;
 };
 
+/** Counts of the activities linked to a subject, by kind. */
+export type SubjectActivityCounts = {
+  assignments: number;
+  schedules: number;
+  notes: number;
+  total: number;
+};
+
 export class SubjectModel {
   async list(options: SubjectListOptions = {}): Promise<Subject[]> {
     const database = await initializeDatabase();
@@ -129,6 +137,36 @@ export class SubjectModel {
     if (result.changes === 0) {
       throw new Error('Subject not found.');
     }
+  }
+
+  /** Per-kind counts of activities linked to a subject. */
+  async countActivities(subjectId: number): Promise<SubjectActivityCounts> {
+    const database = await initializeDatabase();
+    const [assignments, schedules, notes] = await Promise.all([
+      database.getFirstAsync<{ count: number }>(
+        'SELECT COUNT(*) AS count FROM assignments WHERE subject_id = ?',
+        subjectId
+      ),
+      database.getFirstAsync<{ count: number }>(
+        'SELECT COUNT(*) AS count FROM class_schedules WHERE subject_id = ?',
+        subjectId
+      ),
+      database.getFirstAsync<{ count: number }>(
+        'SELECT COUNT(*) AS count FROM study_notes WHERE subject_id = ?',
+        subjectId
+      ),
+    ]);
+
+    const assignmentCount = assignments?.count ?? 0;
+    const scheduleCount = schedules?.count ?? 0;
+    const noteCount = notes?.count ?? 0;
+
+    return {
+      assignments: assignmentCount,
+      schedules: scheduleCount,
+      notes: noteCount,
+      total: assignmentCount + scheduleCount + noteCount,
+    };
   }
 
   /** All academic activities associated with a subject, newest first. */
