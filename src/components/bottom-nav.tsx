@@ -22,9 +22,9 @@ const TOP = BADGE / 2 + BADGE_LIFT;
 const NOTCH = 64;
 const NOTCH_DEPTH = NOTCH / 2;
 
-type IconName = 'home' | 'albums' | 'person-circle' | 'settings';
+type IconName = 'home' | 'albums' | 'document-text' | 'person-circle' | 'settings';
 
-const TAB_ICONS: IconName[] = ['home', 'albums', 'person-circle', 'settings'];
+const TAB_ICONS: IconName[] = ['home', 'albums', 'document-text', 'person-circle', 'settings'];
 
 type TabButtonProps = Omit<TabTriggerSlotProps, 'ref'> &
   Pick<ComponentProps<typeof Pressable>, 'ref'> & {
@@ -49,9 +49,10 @@ export function TabButton({ icon, label, isFocused, ...props }: TabButtonProps) 
 }
 
 function activeIndexFor(pathname: string): number {
+  if (pathname.startsWith('/learning-materials')) return 2;
   if (pathname.startsWith('/subject')) return 1;
-  if (pathname.startsWith('/profile')) return 2;
-  if (pathname.startsWith('/setting')) return 3;
+  if (pathname.startsWith('/profile')) return 3;
+  if (pathname.startsWith('/setting')) return 4;
   return 0;
 }
 
