@@ -14,6 +14,12 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { examinationRouter } from '@/backend/examination/router';
+import type {
+  ExaminationEntry,
+  ExaminationInput,
+  ExamType,
+} from '@/backend/examination/examinationModel';
 import { profileRouter } from '@/backend/profile/router';
 import type { StudentProfile } from '@/backend/profile/profileModel';
 import { classScheduleRouter } from '@/backend/schedule/router';
@@ -100,6 +106,49 @@ const EMPTY_ASSIGN_FORM: AssignForm = {
   priority: 'normal',
   content: '',
 };
+
+const EXAM_TYPE_OPTIONS: { value: ExamType; label: string }[] = [
+  { value: 'quiz', label: 'Quiz' },
+  { value: 'midterm', label: 'Midterm' },
+  { value: 'final', label: 'Final' },
+  { value: 'project', label: 'Project' },
+  { value: 'other', label: 'Other' },
+];
+
+type ExamForm = {
+  title: string;
+  exam_type: ExamType;
+  description: string;
+  exam_date: string;
+  start_time: string;
+  start_meridiem: Meridiem;
+  end_time: string;
+  end_meridiem: Meridiem;
+  location: string;
+  weight: string;
+};
+
+const EMPTY_EXAM_FORM: ExamForm = {
+  title: '',
+  exam_type: 'quiz',
+  description: '',
+  exam_date: '',
+  start_time: '09:00',
+  start_meridiem: 'AM',
+  end_time: '10:00',
+  end_meridiem: 'AM',
+  location: '',
+  weight: '',
+};
+
+/** Formats a countdown label for an exam's days until date. */
+function countdownLabel(days: number): string {
+  if (days > 1) return `in ${days} days`;
+  if (days === 1) return 'tomorrow';
+  if (days === 0) return 'today';
+  if (days === -1) return 'yesterday';
+  return `${Math.abs(days)} days ago`;
+}
 
 /** Converts a "HH:MM" 24-hour time plus AM/PM into stored 24-hour "HH:MM". */
 function to24Hour(time: string, meridiem: Meridiem): string {
@@ -211,6 +260,10 @@ export default function SubjectScreen() {
   const [showAssign, setShowAssign] = useState(false);
   const [assignKind, setAssignKind] = useState<AssignKind>('class');
   const [assignForm, setAssignForm] = useState<AssignForm>(EMPTY_ASSIGN_FORM);
+  const [examTarget, setExamTarget] = useState<Subject | null>(null);
+  const [showExam, setShowExam] = useState(false);
+  const [exams, setExams] = useState<ExaminationEntry[]>([]);
+  const [examForm, setExamForm] = useState<ExamForm>(EMPTY_EXAM_FORM);
 
   const loadSubjects = useCallback(async (id: number, includeArchived = true) => {
     setError(null);
@@ -460,6 +513,75 @@ export default function SubjectScreen() {
     }
   };
 
+  const openExam = async (subject: Subject) => {
+    setExamTarget(subject);
+    setExamForm(EMPTY_EXAM_FORM);
+    setShowExam(true);
+    setError(null);
+    try {
+      setExams(await examinationRouter.listBySubject(subject.id));
+    } catch (examError: unknown) {
+      setError(getErrorMessage(examError));
+    }
+  };
+
+  const closeExam = () => {
+    setShowExam(false);
+    setExamTarget(null);
+    setExamForm(EMPTY_EXAM_FORM);
+    setExams([]);
+  };
+
+  const saveExam = async () => {
+    if (!examTarget) return;
+
+    const startTime = examForm.start_time.trim()
+      ? to24Hour(examForm.start_time, examForm.start_meridiem)
+      : null;
+    const endTime = examForm.end_time.trim()
+      ? to24Hour(examForm.end_time, examForm.end_meridiem)
+      : null;
+    const weight = examForm.weight.trim();
+
+    const input: ExaminationInput = {
+      subject_id: examTarget.id,
+      title: examForm.title,
+      exam_type: examForm.exam_type,
+      description: examForm.description.trim() || null,
+      exam_date: examForm.exam_date.trim(),
+      start_time: startTime,
+      end_time: endTime,
+      location: examForm.location.trim() || null,
+      weight: weight ? Number(weight) : null,
+    };
+
+    setBusy(true);
+    setError(null);
+    try {
+      await examinationRouter.create(input);
+      setExams(await examinationRouter.listBySubject(examTarget.id));
+      setExamForm(EMPTY_EXAM_FORM);
+    } catch (examError: unknown) {
+      setError(getErrorMessage(examError));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const removeExam = async (id: number) => {
+    if (!examTarget) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await examinationRouter.delete(id);
+      setExams(await examinationRouter.listBySubject(examTarget.id));
+    } catch (examError: unknown) {
+      setError(getErrorMessage(examError));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const activeSubjects = subjects.filter((subject) => !subject.is_archived);
   const archivedSubjects = subjects.filter((subject) => subject.is_archived);
 
@@ -526,6 +648,7 @@ export default function SubjectScreen() {
                   activities={activities[subject.id]}
                   expanded={expandedId === subject.id}
                   onAssign={() => openAssign(subject)}
+                  onExam={() => void openExam(subject)}
                   onDelete={() => void removeSubject(subject.id)}
                   onEdit={() => openEdit(subject)}
                   onToggleActivities={() => void toggleActivities(subject.id)}
@@ -544,6 +667,7 @@ export default function SubjectScreen() {
                   counts={activityCounts[subject.id]}
                       expanded={expandedId === subject.id}
                       onAssign={() => openAssign(subject)}
+                  onExam={() => void openExam(subject)}
                       onDelete={() => void removeSubject(subject.id)}
                       onEdit={() => openEdit(subject)}
                       onToggleActivities={() => void toggleActivities(subject.id)}
@@ -892,6 +1016,181 @@ export default function SubjectScreen() {
           </View>
         </KeyboardAvoidingView>
       </Modal>
+
+      <Modal animationType="fade" onRequestClose={closeExam} transparent visible={showExam}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={styles.modalContainer}>
+          <Pressable
+            accessibilityLabel="Close exam form"
+            onPress={closeExam}
+            style={styles.modalBackdrop}
+          />
+          <View style={styles.modalCard}>
+            <View style={styles.formHeading}>
+              <View style={styles.formHeadingText}>
+                <Text style={styles.formTitle}>Exams · {examTarget?.name ?? 'subject'}</Text>
+                <Text style={styles.formCaption}>
+                  {exams.length} {exams.length === 1 ? 'exam' : 'exams'} scheduled
+                </Text>
+              </View>
+              <Pressable
+                accessibilityLabel="Close exam form"
+                accessibilityRole="button"
+                disabled={busy}
+                onPress={closeExam}
+                style={styles.closeButton}>
+                <Text style={styles.closeButtonText}>×</Text>
+              </Pressable>
+            </View>
+
+            <ScrollView
+              contentContainerStyle={styles.modalFormContent}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+              style={styles.modalScroll}>
+              {exams.length > 0 && (
+                <View style={styles.examList}>
+                  {exams.map((exam) => (
+                    <View key={exam.id} style={styles.examRow}>
+                      <View style={styles.examCopy}>
+                        <Text style={styles.examTitle}>{exam.title}</Text>
+                        <Text style={styles.examMeta}>
+                          {exam.exam_date}
+                          {exam.start_time ? ` · ${exam.start_time}` : ''}
+                          {exam.location ? ` · ${exam.location}` : ''}
+                        </Text>
+                        <Text style={styles.examCountdown}>
+                          {countdownLabel(exam.days_until)}
+                          {exam.result ? ` · Score ${exam.result.score}/${exam.result.max_score}` : ''}
+                        </Text>
+                      </View>
+                      <Pressable
+                        accessibilityLabel={`Delete ${exam.title}`}
+                        accessibilityRole="button"
+                        disabled={busy}
+                        onPress={() => void removeExam(exam.id)}
+                        style={styles.examDelete}>
+                        <Text style={styles.danger}>✕</Text>
+                      </Pressable>
+                    </View>
+                  ))}
+                </View>
+              )}
+
+              <FormField
+                label="Exam title"
+                onChangeText={(title) => setExamForm((c) => ({ ...c, title }))}
+                placeholder="e.g. Midterm Exam"
+                value={examForm.title}
+              />
+
+              <View style={styles.field}>
+                <Text style={styles.fieldLabel}>Exam type</Text>
+                <View style={styles.weekdayRow}>
+                  {EXAM_TYPE_OPTIONS.map((option) => {
+                    const selected = examForm.exam_type === option.value;
+                    return (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityState={{ selected }}
+                        key={option.value}
+                        onPress={() => setExamForm((c) => ({ ...c, exam_type: option.value }))}
+                        style={[styles.weekdayChip, selected && styles.segmentActive]}>
+                        <Text style={[styles.segmentText, selected && styles.segmentTextActive]}>
+                          {option.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+
+              <FormField
+                autoCapitalize="none"
+                label="Exam date (YYYY-MM-DD)"
+                onChangeText={(exam_date) => setExamForm((c) => ({ ...c, exam_date }))}
+                placeholder="2027-01-15"
+                value={examForm.exam_date}
+              />
+
+              <View style={styles.formRow}>
+                <View style={styles.formColumn}>
+                  <FormField
+                    autoCapitalize="none"
+                    keyboardType="numbers-and-punctuation"
+                    label="Start time"
+                    onChangeText={(start_time) => setExamForm((c) => ({ ...c, start_time }))}
+                    placeholder="9:00"
+                    value={examForm.start_time}
+                  />
+                  <View style={styles.dropdownSpacer}>
+                    <MeridiemDropdown
+                      label="Exam start time AM or PM"
+                      onChange={(start_meridiem) =>
+                        setExamForm((c) => ({ ...c, start_meridiem }))
+                      }
+                      value={examForm.start_meridiem}
+                    />
+                  </View>
+                </View>
+                <View style={styles.formColumn}>
+                  <FormField
+                    autoCapitalize="none"
+                    keyboardType="numbers-and-punctuation"
+                    label="End time"
+                    onChangeText={(end_time) => setExamForm((c) => ({ ...c, end_time }))}
+                    placeholder="10:30"
+                    value={examForm.end_time}
+                  />
+                  <View style={styles.dropdownSpacer}>
+                    <MeridiemDropdown
+                      label="Exam end time AM or PM"
+                      onChange={(end_meridiem) => setExamForm((c) => ({ ...c, end_meridiem }))}
+                      value={examForm.end_meridiem}
+                    />
+                  </View>
+                </View>
+              </View>
+
+              <FormField
+                label="Location"
+                onChangeText={(location) => setExamForm((c) => ({ ...c, location }))}
+                placeholder="e.g. Room 204"
+                value={examForm.location}
+              />
+              <FormField
+                keyboardType="numbers-and-punctuation"
+                label="Weight (%)"
+                onChangeText={(weight) => setExamForm((c) => ({ ...c, weight }))}
+                placeholder="e.g. 30"
+                value={examForm.weight}
+              />
+            </ScrollView>
+
+            <View style={styles.formActions}>
+              <Pressable
+                accessibilityRole="button"
+                disabled={busy}
+                onPress={closeExam}
+                style={styles.formCancel}>
+                <Text style={styles.formCancelText}>Close</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                disabled={busy}
+                onPress={() => void saveExam()}
+                style={[styles.formSave, busy && styles.disabled]}>
+                {busy ? (
+                  <ActivityIndicator color={Palette.onPrimary} />
+                ) : (
+                  <Text style={styles.formSaveText}>Add exam</Text>
+                )}
+              </Pressable>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
     </View>
   );
 }
@@ -906,6 +1205,7 @@ type SubjectCardProps = {
   onDelete: () => void;
   onToggleActivities: () => void;
   onAssign: () => void;
+  onExam: () => void;
 };
 
 function SubjectCard({
@@ -918,6 +1218,7 @@ function SubjectCard({
   onDelete,
   onToggleActivities,
   onAssign,
+  onExam,
 }: SubjectCardProps) {
   const color = subject.color ?? Palette.primary;
   const archived = Boolean(subject.is_archived);
@@ -947,6 +1248,9 @@ function SubjectCard({
       <View style={styles.cardActions}>
         <Pressable accessibilityRole="button" onPress={onAssign} style={styles.cardAction}>
           <Text style={styles.cardActionText}>＋ Assign</Text>
+        </Pressable>
+        <Pressable accessibilityRole="button" onPress={onExam} style={styles.cardAction}>
+          <Text style={styles.cardActionText}>Exam</Text>
         </Pressable>
         <Pressable accessibilityRole="button" onPress={onEdit} style={styles.cardAction}>
           <Text style={styles.cardActionText}>Edit</Text>
@@ -1203,6 +1507,40 @@ const styles = StyleSheet.create({
     color: Palette.inkSoft,
     fontSize: 11,
     fontWeight: '600',
+  },
+  examList: {
+    gap: 8,
+  },
+  examRow: {
+    alignItems: 'center',
+    backgroundColor: Palette.surfaceMuted,
+    borderRadius: 12,
+    flexDirection: 'row',
+    gap: 10,
+    padding: 12,
+  },
+  examCopy: {
+    flex: 1,
+    gap: 2,
+  },
+  examTitle: {
+    color: Palette.ink,
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  examMeta: {
+    color: Palette.inkSoft,
+    fontSize: 11,
+  },
+  examCountdown: {
+    color: Palette.primaryDeep,
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  examDelete: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 6,
   },
   danger: {
     color: '#D9557A',
