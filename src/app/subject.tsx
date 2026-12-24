@@ -1245,31 +1245,61 @@ function SubjectCard({
         )}
       </View>
 
-      <View style={styles.cardActions}>
-        <Pressable accessibilityRole="button" onPress={onAssign} style={styles.cardAction}>
-          <Text style={styles.cardActionText}>＋ Assign</Text>
+      <View style={styles.primaryActions}>
+        <Pressable
+          accessibilityLabel="Assign class, assignment or note"
+          accessibilityRole="button"
+          onPress={onAssign}
+          style={styles.primaryAction}>
+          <Text style={styles.primaryActionIcon}>＋</Text>
+          <Text style={styles.primaryActionText}>Assign</Text>
         </Pressable>
-        <Pressable accessibilityRole="button" onPress={onExam} style={styles.cardAction}>
-          <Text style={styles.cardActionText}>Exam</Text>
+        <Pressable
+          accessibilityLabel="Manage exams"
+          accessibilityRole="button"
+          onPress={onExam}
+          style={styles.primaryAction}>
+          <Text style={styles.primaryActionIcon}>◈</Text>
+          <Text style={styles.primaryActionText}>Exam</Text>
         </Pressable>
-        <Pressable accessibilityRole="button" onPress={onEdit} style={styles.cardAction}>
-          <Text style={styles.cardActionText}>Edit</Text>
+        <Pressable
+          accessibilityLabel="View activities"
+          accessibilityRole="button"
+          onPress={onToggleActivities}
+          style={[styles.primaryAction, expanded && styles.primaryActionActive]}>
+          <Text style={[styles.primaryActionIcon, expanded && styles.primaryActionTextActive]}>
+            ☰
+          </Text>
+          <Text
+            style={[styles.primaryActionText, expanded && styles.primaryActionTextActive]}>
+            {expanded ? 'Hide' : 'Activities'}
+          </Text>
+          {counts && counts.total > 0 && (
+            <View style={styles.countBadge}>
+              <Text style={styles.countBadgeText}>{counts.total}</Text>
+            </View>
+          )}
         </Pressable>
-        <Pressable accessibilityRole="button" onPress={onToggleActivities} style={styles.cardAction}>
-          <View style={styles.activitiesLabel}>
-            <Text style={styles.cardActionText}>{expanded ? 'Hide activities' : 'Activities'}</Text>
-            {counts && counts.total > 0 && (
-              <View style={styles.countBadge}>
-                <Text style={styles.countBadgeText}>{counts.total}</Text>
-              </View>
-            )}
-          </View>
+      </View>
+
+      <View style={styles.secondaryActions}>
+        <Pressable
+          accessibilityRole="button"
+          onPress={onEdit}
+          style={styles.secondaryAction}>
+          <Text style={styles.secondaryActionText}>Edit</Text>
         </Pressable>
-        <Pressable accessibilityRole="button" onPress={onToggleArchive} style={styles.cardAction}>
-          <Text style={styles.cardActionText}>{archived ? 'Unarchive' : 'Archive'}</Text>
+        <Pressable
+          accessibilityRole="button"
+          onPress={onToggleArchive}
+          style={styles.secondaryAction}>
+          <Text style={styles.secondaryActionText}>{archived ? 'Unarchive' : 'Archive'}</Text>
         </Pressable>
-        <Pressable accessibilityRole="button" onPress={onDelete} style={styles.cardAction}>
-          <Text style={[styles.cardActionText, styles.danger]}>Delete</Text>
+        <Pressable
+          accessibilityRole="button"
+          onPress={onDelete}
+          style={styles.secondaryAction}>
+          <Text style={[styles.secondaryActionText, styles.danger]}>Delete</Text>
         </Pressable>
       </View>
 
@@ -1461,27 +1491,54 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '800',
   },
-  cardActions: {
+  primaryActions: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     gap: 8,
     marginTop: 12,
   },
-  cardAction: {
-    backgroundColor: Palette.surfaceMuted,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-  },
-  cardActionText: {
-    color: Palette.primaryDeep,
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  activitiesLabel: {
+  primaryAction: {
     alignItems: 'center',
+    backgroundColor: Palette.primaryTint,
+    borderRadius: 14,
+    flex: 1,
     flexDirection: 'row',
     gap: 6,
+    justifyContent: 'center',
+    minHeight: 44,
+    paddingHorizontal: 8,
+    paddingVertical: 10,
+  },
+  primaryActionActive: {
+    backgroundColor: Palette.primary,
+  },
+  primaryActionIcon: {
+    color: Palette.primaryDeep,
+    fontSize: 15,
+    fontWeight: '800',
+  },
+  primaryActionText: {
+    color: Palette.primaryDeep,
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  primaryActionTextActive: {
+    color: Palette.onPrimary,
+  },
+  secondaryActions: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 8,
+  },
+  secondaryAction: {
+    alignItems: 'center',
+    borderRadius: 10,
+    flex: 1,
+    paddingVertical: 7,
+  },
+  secondaryActionText: {
+    color: Palette.muted,
+    fontSize: 12,
+    fontWeight: '700',
   },
   countBadge: {
     alignItems: 'center',
