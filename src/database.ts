@@ -99,6 +99,31 @@ CREATE TABLE IF NOT EXISTS reminders (
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE IF NOT EXISTS study_blocks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+  subject_id INTEGER REFERENCES subjects(id) ON DELETE SET NULL,
+  assignment_id INTEGER REFERENCES assignments(id) ON DELETE SET NULL,
+  start_datetime TEXT NOT NULL,
+  end_datetime TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'planned'
+    CHECK (status IN ('planned', 'in_progress', 'completed', 'cancelled')),
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS study_sessions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+  subject_id INTEGER REFERENCES subjects(id) ON DELETE SET NULL,
+  duration_minutes INTEGER NOT NULL CHECK (duration_minutes >= 0),
+  session_type TEXT NOT NULL DEFAULT 'focus',
+  started_at TEXT NOT NULL,
+  completed_at TEXT,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
 CREATE INDEX IF NOT EXISTS idx_subjects_profile_id
   ON subjects(profile_id);
 CREATE INDEX IF NOT EXISTS idx_class_schedules_subject_weekday
@@ -111,6 +136,10 @@ CREATE INDEX IF NOT EXISTS idx_academic_events_starts_at
   ON academic_events(starts_at);
 CREATE INDEX IF NOT EXISTS idx_reminders_scheduled_at
   ON reminders(scheduled_at);
+CREATE INDEX IF NOT EXISTS idx_study_blocks_user
+  ON study_blocks(user_id, start_datetime);
+CREATE INDEX IF NOT EXISTS idx_study_sessions_user
+  ON study_sessions(user_id, started_at);
 `;
 
 async function columnExists(
