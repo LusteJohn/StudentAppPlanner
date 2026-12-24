@@ -43,7 +43,9 @@ export function TabButton({ icon, label, isFocused, ...props }: TabButtonProps) 
       <View style={styles.iconSlot}>
         {!isFocused && <Ionicons name={`${icon}-outline`} size={24} color={MUTED} />}
       </View>
-      <Text style={[styles.label, isFocused && styles.labelActive]}>{label}</Text>
+      <Text numberOfLines={1} style={[styles.label, isFocused && styles.labelActive]}>
+        {label}
+      </Text>
     </Pressable>
   );
 }
