@@ -58,9 +58,17 @@ def _extract_json(content: str) -> dict[str, Any]:
         raise AIRequestError("The AI response was not valid JSON.")
 
 
+GROQ_BASE_URL = "https://api.groq.com/openai/v1"
+
+
 async def _call_openai(prompt: str, settings: Settings) -> str:
-    base = settings.ai_base_url or "https://api.openai.com/v1"
-    model = settings.ai_model or "gpt-4o-mini"
+    if settings.ai_base_url:
+        base = settings.ai_base_url
+    elif settings.ai_provider.lower() == "groq":
+        base = GROQ_BASE_URL
+    else:
+        base = "https://api.openai.com/v1"
+    model = settings.ai_model or ("openai/gpt-oss-20b" if settings.ai_provider.lower() == "groq" else "gpt-4o-mini")
     async with httpx.AsyncClient(timeout=90) as client:
         response = await client.post(
             f"{base}/chat/completions",
@@ -139,7 +147,7 @@ async def generate_questions(
     prompt = build_prompt(text, question_count, difficulty)
     provider = settings.ai_provider.lower()
 
-    if provider == "openai":
+    if provider in {"openai", "groq"}:
         content = await _call_openai(prompt, settings)
     elif provider == "anthropic":
         content = await _call_anthropic(prompt, settings)
