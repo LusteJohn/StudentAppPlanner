@@ -14,6 +14,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { extractAndQuiz } from '@/backend/api';
+import { saveGeneratedQuiz } from '@/backend/learningMaterial/quizPersistence';
 import { learningMaterialRouter } from '@/backend/learningMaterial/router';
 import type {
   LearningMaterialEntry,
@@ -176,7 +178,7 @@ export default function LearningMaterialsScreen() {
       const source = new File(picked.uri);
       await source.copy(destination);
 
-      await learningMaterialRouter.create({
+      const created = await learningMaterialRouter.create({
         user_id: profileId,
         subject_id: subjectId,
         title: title.trim(),
@@ -189,6 +191,29 @@ export default function LearningMaterialsScreen() {
       });
 
       closeForm();
+      await loadAll(profileId);
+
+      // Send the PDF to the AI backend for text extraction + quiz generation.
+      await learningMaterialRouter.setProcessingStatus(created.id, 'processing');
+      try {
+        const result = await extractAndQuiz(picked.uri, picked.name, 5, 'medium');
+        await saveGeneratedQuiz({
+          userId: profileId,
+          materialId: created.id,
+          subjectId,
+          title: `${created.title} — Quiz`,
+          difficulty: 'medium',
+          questions: result.questions,
+        });
+        await learningMaterialRouter.setProcessingStatus(
+          created.id,
+          'completed',
+          result.page_count
+        );
+      } catch (aiError: unknown) {
+        await learningMaterialRouter.setProcessingStatus(created.id, 'failed');
+        throw aiError;
+      }
       await loadAll(profileId);
     } catch (saveError: unknown) {
       setError(getErrorMessage(saveError));
