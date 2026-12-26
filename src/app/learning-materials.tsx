@@ -175,8 +175,15 @@ export default function LearningMaterialsScreen() {
       }
       const safeName = `${Date.now()}-${picked.name.replace(/[^\w.\-]+/g, '_')}`;
       const destination = new File(dir, safeName);
-      const source = new File(picked.uri);
-      await source.copy(destination);
+      try {
+        const source = new File(picked.uri);
+        await source.copy(destination);
+      } catch (copyError: unknown) {
+        console.warn('[learning-materials] copy failed:', copyError);
+        throw new Error(
+          `Could not save the selected PDF: ${getErrorMessage(copyError)}`
+        );
+      }
 
       const created = await learningMaterialRouter.create({
         user_id: profileId,
@@ -196,7 +203,7 @@ export default function LearningMaterialsScreen() {
       // Send the PDF to the AI backend for text extraction + quiz generation.
       await learningMaterialRouter.setProcessingStatus(created.id, 'processing');
       try {
-        const result = await extractAndQuiz(picked.uri, picked.name, 5, 'medium');
+        const result = await extractAndQuiz(destination.uri, picked.name, 5, 'medium');
         await saveGeneratedQuiz({
           userId: profileId,
           materialId: created.id,
