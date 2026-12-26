@@ -64,3 +64,68 @@ export async function saveGeneratedQuiz(input: {
 
   return { quizId, questionCount: total };
 }
+
+export type QuizQuestion = {
+  id: number;
+  question_text: string;
+  question_type: string;
+  difficulty: string | null;
+  correct_answer: string | null;
+  explanation: string | null;
+  question_order: number;
+  choices: string[];
+};
+
+export type QuizWithQuestions = {
+  id: number;
+  material_id: number | null;
+  subject_id: number | null;
+  title: string;
+  difficulty: string | null;
+  question_count: number;
+  questions: QuizQuestion[];
+};
+
+/** Load the quiz (with questions + choices) generated for a material. */
+export async function getQuizForMaterial(materialId: number): Promise<QuizWithQuestions | null> {
+  const database = await initializeDatabase();
+  const quiz = await database.getFirstAsync<{
+    id: number;
+    material_id: number | null;
+    subject_id: number | null;
+    title: string;
+    difficulty: string | null;
+    question_count: number;
+  }>(
+    'SELECT id, material_id, subject_id, title, difficulty, question_count FROM quizzes WHERE material_id = ? ORDER BY id DESC',
+    materialId
+  );
+  if (!quiz) {
+    return null;
+  }
+
+  const questions = await database.getAllAsync<{
+    id: number;
+    question_text: string;
+    question_type: string;
+    difficulty: string | null;
+    correct_answer: string | null;
+    explanation: string | null;
+    question_order: number;
+  }>(
+    `SELECT id, question_text, question_type, difficulty, correct_answer, explanation, question_order
+     FROM quiz_questions WHERE quiz_id = ? ORDER BY question_order ASC, id ASC`,
+    quiz.id
+  );
+
+  const withChoices: QuizQuestion[] = [];
+  for (const question of questions) {
+    const choices = await database.getAllAsync<{ choice_text: string }>(
+      'SELECT choice_text FROM quiz_choices WHERE question_id = ? ORDER BY choice_order ASC, id ASC',
+      question.id
+    );
+    withChoices.push({ ...question, choices: choices.map((choice) => choice.choice_text) });
+  }
+
+  return { ...quiz, questions: withChoices };
+}
