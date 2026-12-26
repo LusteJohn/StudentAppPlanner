@@ -3,6 +3,8 @@
  * Base URL can be overridden with EXPO_PUBLIC_API_URL at build time.
  */
 
+import { File, UploadType } from 'expo-file-system';
+
 export const API_BASE_URL =
   process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '') || 'https://studentappplanner.onrender.com';
 
@@ -68,24 +70,50 @@ export async function getHealth(): Promise<HealthResponse> {
   return (await response.json()) as HealthResponse;
 }
 
+/** Parse a FastAPI error body from a raw response string. */
+function parseErrorBody(status: number, body: string): string {
+  try {
+    const parsed = JSON.parse(body) as { detail?: string };
+    return parsed.detail || `Request failed (${status}).`;
+  } catch {
+    return `Request failed (${status}).`;
+  }
+}
+
+/** Upload a local file to a Render endpoint via a native multipart upload. */
+async function uploadPdf<T>(
+  path: string,
+  uri: string,
+  name: string,
+  parameters: Record<string, string>
+): Promise<T> {
+  const file = new File(uri);
+  console.log('[api] uploading pdf:', name, uri);
+  let result;
+  try {
+    result = await file.upload(`${API_BASE_URL}${path}`, {
+      uploadType: UploadType.MULTIPART,
+      fieldName: 'file',
+      mimeType: 'application/pdf',
+      parameters,
+    });
+  } catch (error) {
+    logError('upload', error);
+    throw new Error(
+      `Could not reach the quiz server. Check your connection and try again. (${String(error)})`
+    );
+  }
+  if (result.status < 200 || result.status >= 300) {
+    const message = parseErrorBody(result.status, result.body);
+    logError('upload', `${result.status} ${message}`);
+    throw new Error(message);
+  }
+  return JSON.parse(result.body) as T;
+}
+
 /** Upload a PDF and extract its text, page by page. */
 export async function extractPdf(uri: string, name: string): Promise<ExtractionResponse> {
-  const form = new FormData();
-  // React Native accepts { uri, name, type } as a file part.
-  form.append('file', {
-    uri,
-    name,
-    type: 'application/pdf',
-  } as unknown as Blob);
-
-  const response = await fetch(`${API_BASE_URL}/extract`, {
-    method: 'POST',
-    body: form,
-  });
-  if (!response.ok) {
-    throw new Error(await parseError(response));
-  }
-  return (await response.json()) as ExtractionResponse;
+  return uploadPdf<ExtractionResponse>('/extract', uri, name, {});
 }
 
 /** Generate quiz questions from study material text. */
@@ -112,32 +140,8 @@ export async function extractAndQuiz(
   questionCount = 5,
   difficulty: 'easy' | 'medium' | 'hard' = 'medium'
 ): Promise<ExtractAndQuizResponse> {
-  const form = new FormData();
-  form.append('file', {
-    uri,
-    name,
-    type: 'application/pdf',
-  } as unknown as Blob);
-  form.append('question_count', String(questionCount));
-  form.append('difficulty', difficulty);
-
-  console.log('[api] uploading pdf:', name, uri);
-  let response: Response;
-  try {
-    response = await fetch(`${API_BASE_URL}/extract-and-quiz`, {
-      method: 'POST',
-      body: form,
-    });
-  } catch (error) {
-    logError('extractAndQuiz', error);
-    throw new Error(
-      `Could not reach the quiz server. Check your connection and try again. (${String(error)})`
-    );
-  }
-  if (!response.ok) {
-    const message = await parseError(response);
-    logError('extractAndQuiz', `${response.status} ${message}`);
-    throw new Error(message);
-  }
-  return (await response.json()) as ExtractAndQuizResponse;
+  return uploadPdf<ExtractAndQuizResponse>('/extract-and-quiz', uri, name, {
+    question_count: String(questionCount),
+    difficulty,
+  });
 }
