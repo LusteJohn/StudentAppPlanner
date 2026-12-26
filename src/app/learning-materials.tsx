@@ -15,7 +15,11 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { extractAndQuiz } from '@/backend/api';
-import { saveGeneratedQuiz } from '@/backend/learningMaterial/quizPersistence';
+import {
+  getQuizForMaterial,
+  saveGeneratedQuiz,
+  type QuizWithQuestions,
+} from '@/backend/learningMaterial/quizPersistence';
 import { learningMaterialRouter } from '@/backend/learningMaterial/router';
 import type {
   LearningMaterialEntry,
@@ -72,6 +76,14 @@ export default function LearningMaterialsScreen() {
   const [picked, setPicked] = useState<PickedPdf | null>(null);
   const [title, setTitle] = useState('');
   const [subjectId, setSubjectId] = useState<number | null>(null);
+
+  const [showQuiz, setShowQuiz] = useState(false);
+  const [quizMaterialTitle, setQuizMaterialTitle] = useState('');
+  const [quiz, setQuiz] = useState<QuizWithQuestions | null>(null);
+  const [quizLoading, setQuizLoading] = useState(false);
+  const [answers, setAnswers] = useState<Record<number, string>>({});
+  const [submitted, setSubmitted] = useState(false);
+  const [currentQuestion, setCurrentQuestion] = useState(0);
 
   const loadAll = useCallback(async (id: number) => {
     setError(null);
@@ -205,6 +217,48 @@ export default function LearningMaterialsScreen() {
       setBusy(false);
     }
   };
+
+  const openQuiz = async (material: LearningMaterialEntry) => {
+    setError(null);
+    setQuizMaterialTitle(material.title);
+    setQuiz(null);
+    setAnswers({});
+    setSubmitted(false);
+    setCurrentQuestion(0);
+    setQuizLoading(true);
+    setShowQuiz(true);
+    try {
+      const loaded = await getQuizForMaterial(material.id);
+      setQuiz(loaded);
+    } catch (quizError: unknown) {
+      setError(getErrorMessage(quizError));
+    } finally {
+      setQuizLoading(false);
+    }
+  };
+
+  const closeQuiz = () => {
+    setShowQuiz(false);
+    setQuiz(null);
+    setAnswers({});
+    setSubmitted(false);
+    setCurrentQuestion(0);
+  };
+
+  const selectAnswer = (questionId: number, choice: string) => {
+    setAnswers((current) => ({ ...current, [questionId]: choice }));
+  };
+
+  const submitQuiz = () => {
+    setSubmitted(true);
+    setCurrentQuestion(0);
+  };
+
+  const quizCorrectCount = quiz
+    ? quiz.questions.filter(
+        (question) => answers[question.id] === (question.correct_answer ?? '')
+      ).length
+    : 0;
 
   const saveMaterial = async () => {
     if (profileId === null) {
@@ -387,6 +441,17 @@ export default function LearningMaterialsScreen() {
                     </View>
                   </View>
                   <View style={styles.cardActions}>
+                    {material.processing_status === 'completed' && (
+                      <Pressable
+                        accessibilityRole="button"
+                        disabled={busy}
+                        onPress={() => void openQuiz(material)}
+                        style={[styles.cardAction, styles.quizAction]}>
+                        <Text style={[styles.cardActionText, styles.quizActionText]}>
+                          Take quiz
+                        </Text>
+                      </Pressable>
+                    )}
                     {(material.processing_status === 'failed' ||
                       material.processing_status === 'pending') && (
                       <Pressable
@@ -520,6 +585,165 @@ export default function LearningMaterialsScreen() {
                 )}
               </Pressable>
             </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
+      <Modal animationType="fade" onRequestClose={closeQuiz} transparent visible={showQuiz}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={styles.modalContainer}>
+          <Pressable
+            accessibilityLabel="Close quiz"
+            onPress={closeQuiz}
+            style={styles.modalBackdrop}
+          />
+          <View style={styles.modalCard}>
+            <View style={styles.formHeading}>
+              <View style={styles.formHeadingText}>
+                <Text style={styles.formTitle}>Quiz</Text>
+                <Text style={styles.formCaption}>{quizMaterialTitle}</Text>
+              </View>
+              <Pressable
+                accessibilityLabel="Close quiz"
+                accessibilityRole="button"
+                onPress={closeQuiz}
+                style={styles.closeButton}>
+                <Text style={styles.closeButtonText}>×</Text>
+              </Pressable>
+            </View>
+
+            {quizLoading ? (
+              <View style={styles.quizLoading}>
+                <ActivityIndicator color={Palette.primary} />
+                <Text style={styles.loadingText}>Loading quiz…</Text>
+              </View>
+            ) : !quiz || quiz.questions.length === 0 ? (
+              <View style={styles.quizLoading}>
+                <Text style={styles.emptyText}>
+                  No quiz questions were generated for this material yet.
+                </Text>
+              </View>
+            ) : submitted ? (
+              <ScrollView
+                contentContainerStyle={styles.modalFormContent}
+                showsVerticalScrollIndicator={false}
+                style={styles.modalScroll}>
+                <View style={styles.quizResultBanner}>
+                  <Text style={styles.quizResultScore}>
+                    {quizCorrectCount} / {quiz.questions.length}
+                  </Text>
+                  <Text style={styles.quizResultLabel}>correct answers</Text>
+                </View>
+                {quiz.questions.map((question, index) => {
+                  const selected = answers[question.id];
+                  const correct = question.correct_answer ?? '';
+                  return (
+                    <View key={question.id} style={styles.quizReviewItem}>
+                      <Text style={styles.quizQuestionText}>
+                        {index + 1}. {question.question_text}
+                      </Text>
+                      <Text
+                        style={[
+                          styles.quizReviewAnswer,
+                          selected === correct ? styles.quizCorrect : styles.quizWrong,
+                        ]}>
+                        Your answer: {selected || '—'}
+                      </Text>
+                      {selected !== correct && (
+                        <Text style={[styles.quizReviewAnswer, styles.quizCorrect]}>
+                          Correct answer: {correct}
+                        </Text>
+                      )}
+                      {question.explanation ? (
+                        <Text style={styles.quizExplanation}>{question.explanation}</Text>
+                      ) : null}
+                    </View>
+                  );
+                })}
+                <View style={styles.formActions}>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => {
+                      setSubmitted(false);
+                      setAnswers({});
+                      setCurrentQuestion(0);
+                    }}
+                    style={styles.formCancel}>
+                    <Text style={styles.formCancelText}>Retake</Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={closeQuiz}
+                    style={styles.formSave}>
+                    <Text style={styles.formSaveText}>Done</Text>
+                  </Pressable>
+                </View>
+              </ScrollView>
+            ) : (
+              <ScrollView
+                contentContainerStyle={styles.modalFormContent}
+                showsVerticalScrollIndicator={false}
+                style={styles.modalScroll}>
+                <Text style={styles.quizProgress}>
+                  Question {currentQuestion + 1} of {quiz.questions.length}
+                </Text>
+                {(() => {
+                  const question = quiz.questions[currentQuestion];
+                  const selected = answers[question.id];
+                  return (
+                    <View style={styles.quizCard}>
+                      <Text style={styles.quizQuestionText}>{question.question_text}</Text>
+                      {question.choices.map((choice) => {
+                        const isSelected = selected === choice;
+                        return (
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityState={{ selected: isSelected }}
+                            key={choice}
+                            onPress={() => selectAnswer(question.id, choice)}
+                            style={[styles.quizChoice, isSelected && styles.quizChoiceSelected]}>
+                            <Text
+                              style={[
+                                styles.quizChoiceText,
+                                isSelected && styles.quizChoiceTextSelected,
+                              ]}>
+                              {choice}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  );
+                })()}
+                <View style={styles.formActions}>
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={currentQuestion === 0}
+                    onPress={() => setCurrentQuestion((c) => Math.max(0, c - 1))}
+                    style={[styles.formCancel, currentQuestion === 0 && styles.disabled]}>
+                    <Text style={styles.formCancelText}>Back</Text>
+                  </Pressable>
+                  {currentQuestion < quiz.questions.length - 1 ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() =>
+                        setCurrentQuestion((c) => Math.min(quiz.questions.length - 1, c + 1))
+                      }
+                      style={styles.formSave}>
+                      <Text style={styles.formSaveText}>Next</Text>
+                    </Pressable>
+                  ) : (
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={submitQuiz}
+                      style={styles.formSave}>
+                      <Text style={styles.formSaveText}>Submit</Text>
+                    </Pressable>
+                  )}
+                </View>
+              </ScrollView>
+            )}
           </View>
         </KeyboardAvoidingView>
       </Modal>
@@ -709,8 +933,94 @@ const styles = StyleSheet.create({
     color: Palette.primaryDeep,
     fontWeight: '800',
   },
+  quizAction: {
+    backgroundColor: Palette.primary,
+  },
+  quizActionText: {
+    color: Palette.onPrimary,
+    fontWeight: '800',
+  },
   danger: {
     color: '#D9557A',
+  },
+  quizLoading: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 10,
+    paddingVertical: 12,
+  },
+  quizProgress: {
+    color: Palette.muted,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  quizCard: {
+    gap: 10,
+  },
+  quizQuestionText: {
+    color: Palette.ink,
+    fontSize: 15,
+    fontWeight: '800',
+    lineHeight: 21,
+  },
+  quizChoice: {
+    backgroundColor: Palette.surfaceMuted,
+    borderColor: Palette.border,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    paddingHorizontal: 13,
+    paddingVertical: 12,
+  },
+  quizChoiceSelected: {
+    backgroundColor: Palette.primaryTint,
+    borderColor: Palette.primary,
+  },
+  quizChoiceText: {
+    color: Palette.ink,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  quizChoiceTextSelected: {
+    color: Palette.primaryDeep,
+    fontWeight: '800',
+  },
+  quizResultBanner: {
+    alignItems: 'center',
+    backgroundColor: Palette.primary,
+    borderRadius: 18,
+    paddingVertical: 16,
+  },
+  quizResultScore: {
+    color: Palette.onPrimary,
+    fontSize: 26,
+    fontWeight: '900',
+  },
+  quizResultLabel: {
+    color: '#E6E0FF',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  quizReviewItem: {
+    backgroundColor: Palette.surfaceMuted,
+    borderRadius: 14,
+    gap: 4,
+    padding: 12,
+  },
+  quizReviewAnswer: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  quizCorrect: {
+    color: '#2E9E70',
+  },
+  quizWrong: {
+    color: '#D9557A',
+  },
+  quizExplanation: {
+    color: Palette.muted,
+    fontSize: 11,
+    lineHeight: 16,
+    marginTop: 2,
   },
   modalContainer: {
     flex: 1,
