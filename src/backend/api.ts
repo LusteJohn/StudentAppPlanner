@@ -54,6 +54,12 @@ async function parseError(response: Response): Promise<string> {
   }
 }
 
+console.log('[api] base url:', API_BASE_URL);
+
+function logError(label: string, error: unknown): void {
+  console.warn(`[api] ${label} failed:`, error);
+}
+
 export async function getHealth(): Promise<HealthResponse> {
   const response = await fetch(`${API_BASE_URL}/health`);
   if (!response.ok) {
@@ -115,12 +121,23 @@ export async function extractAndQuiz(
   form.append('question_count', String(questionCount));
   form.append('difficulty', difficulty);
 
-  const response = await fetch(`${API_BASE_URL}/extract-and-quiz`, {
-    method: 'POST',
-    body: form,
-  });
+  console.log('[api] uploading pdf:', name, uri);
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}/extract-and-quiz`, {
+      method: 'POST',
+      body: form,
+    });
+  } catch (error) {
+    logError('extractAndQuiz', error);
+    throw new Error(
+      `Could not reach the quiz server. Check your connection and try again. (${String(error)})`
+    );
+  }
   if (!response.ok) {
-    throw new Error(await parseError(response));
+    const message = await parseError(response);
+    logError('extractAndQuiz', `${response.status} ${message}`);
+    throw new Error(message);
   }
   return (await response.json()) as ExtractAndQuizResponse;
 }
