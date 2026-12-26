@@ -139,16 +139,70 @@ export default function LearningMaterialsScreen() {
 
       const asset = Array.isArray(result.result) ? result.result[0] : result.result;
       if (!asset) return;
-      if (!asset.name.toLowerCase().endsWith('.pdf')) {
+
+      // The picker is already filtered to application/pdf. Some Android pickers
+      // return a name without the ".pdf" extension, so only reject when a clear
+      // non-PDF extension is present.
+      const lowerName = asset.name.toLowerCase();
+      const hasExtension = /\.[a-z0-9]+$/.test(lowerName);
+      if (hasExtension && !lowerName.endsWith('.pdf')) {
         setError('Please choose a PDF file.');
         return;
       }
-      setPicked({ uri: asset.uri, name: asset.name, size: asset.size ?? null });
+
+      const displayName = lowerName.endsWith('.pdf') ? asset.name : `${asset.name}.pdf`;
+      setPicked({ uri: asset.uri, name: displayName, size: asset.size ?? null });
       if (!title.trim()) {
-        setTitle(asset.name.replace(/\.pdf$/i, ''));
+        setTitle(displayName.replace(/\.pdf$/i, ''));
       }
     } catch (pickError: unknown) {
       setError(getErrorMessage(pickError));
+    }
+  };
+
+  /**
+   * Send a material's stored PDF to the Render backend for extraction + quiz
+   * generation. Safe to call again to retry a failed/pending upload.
+   */
+  const syncMaterial = async (material: LearningMaterialEntry) => {
+    if (profileId === null) {
+      throw new Error('Create a student profile before syncing materials.');
+    }
+
+    await learningMaterialRouter.setProcessingStatus(material.id, 'processing');
+    try {
+      const result = await extractAndQuiz(material.storage_path, material.file_name, 5, 'medium');
+      await saveGeneratedQuiz({
+        userId: profileId,
+        materialId: material.id,
+        subjectId: material.subject_id,
+        title: `${material.title} — Quiz`,
+        difficulty: 'medium',
+        questions: result.questions,
+      });
+      await learningMaterialRouter.setProcessingStatus(
+        material.id,
+        'completed',
+        result.page_count
+      );
+    } catch (aiError: unknown) {
+      await learningMaterialRouter.setProcessingStatus(material.id, 'failed');
+      throw aiError;
+    }
+  };
+
+  const retrySync = async (material: LearningMaterialEntry) => {
+    if (profileId === null) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await syncMaterial(material);
+      await loadAll(profileId);
+    } catch (retryError: unknown) {
+      setError(getErrorMessage(retryError));
+      await loadAll(profileId);
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -201,26 +255,7 @@ export default function LearningMaterialsScreen() {
       await loadAll(profileId);
 
       // Send the PDF to the AI backend for text extraction + quiz generation.
-      await learningMaterialRouter.setProcessingStatus(created.id, 'processing');
-      try {
-        const result = await extractAndQuiz(destination.uri, picked.name, 5, 'medium');
-        await saveGeneratedQuiz({
-          userId: profileId,
-          materialId: created.id,
-          subjectId,
-          title: `${created.title} — Quiz`,
-          difficulty: 'medium',
-          questions: result.questions,
-        });
-        await learningMaterialRouter.setProcessingStatus(
-          created.id,
-          'completed',
-          result.page_count
-        );
-      } catch (aiError: unknown) {
-        await learningMaterialRouter.setProcessingStatus(created.id, 'failed');
-        throw aiError;
-      }
+      await syncMaterial(created);
       await loadAll(profileId);
     } catch (saveError: unknown) {
       setError(getErrorMessage(saveError));
@@ -352,6 +387,18 @@ export default function LearningMaterialsScreen() {
                     </View>
                   </View>
                   <View style={styles.cardActions}>
+                    {(material.processing_status === 'failed' ||
+                      material.processing_status === 'pending') && (
+                      <Pressable
+                        accessibilityRole="button"
+                        disabled={busy}
+                        onPress={() => void retrySync(material)}
+                        style={[styles.cardAction, styles.retryAction]}>
+                        <Text style={[styles.cardActionText, styles.retryText]}>
+                          {material.processing_status === 'failed' ? 'Retry sync' : 'Sync now'}
+                        </Text>
+                      </Pressable>
+                    )}
                     <Pressable
                       accessibilityRole="button"
                       disabled={busy}
@@ -654,6 +701,13 @@ const styles = StyleSheet.create({
     color: Palette.primaryDeep,
     fontSize: 12,
     fontWeight: '700',
+  },
+  retryAction: {
+    backgroundColor: Palette.primaryTint,
+  },
+  retryText: {
+    color: Palette.primaryDeep,
+    fontWeight: '800',
   },
   danger: {
     color: '#D9557A',
