@@ -37,6 +37,7 @@ import { profileRouter } from '@/backend/profile/router';
 import type { StudentProfile } from '@/backend/profile/profileModel';
 import { subjectRouter } from '@/backend/subject/router';
 import type { Subject } from '@/backend/subject/subjectModel';
+import QuizBlocksGame from '@/components/quiz-blocks-game';
 import { CardShadow, Palette } from '@/constants/theme';
 import { useAppearance } from '@/contexts/appearance-context';
 
@@ -92,6 +93,10 @@ export default function LearningMaterialsScreen() {
   const [answers, setAnswers] = useState<Record<number, string>>({});
   const [submitted, setSubmitted] = useState(false);
   const [currentQuestion, setCurrentQuestion] = useState(0);
+
+  // Quiz Blocks game state.
+  const [showGame, setShowGame] = useState(false);
+  const [gameQuiz, setGameQuiz] = useState<QuizWithQuestions | null>(null);
 
   // Quiz generator configuration.
   const [generatorTarget, setGeneratorTarget] = useState<LearningMaterialEntry | null>(null);
@@ -445,6 +450,24 @@ export default function LearningMaterialsScreen() {
     setCurrentQuestion(0);
   };
 
+  const openGame = async (material: LearningMaterialEntry) => {
+    setError(null);
+    setGameQuiz(null);
+    setShowGame(true);
+    try {
+      const loaded = await getQuizForMaterial(material.id);
+      setGameQuiz(loaded);
+    } catch (gameError: unknown) {
+      setError(getErrorMessage(gameError));
+      setShowGame(false);
+    }
+  };
+
+  const closeGame = () => {
+    setShowGame(false);
+    setGameQuiz(null);
+  };
+
   const selectAnswer = (questionId: number, choice: string) => {
     setAnswers((current) => ({ ...current, [questionId]: choice }));
   };
@@ -660,6 +683,15 @@ export default function LearningMaterialsScreen() {
                           style={[styles.cardAction, styles.retryAction]}>
                           <Text style={[styles.cardActionText, styles.retryText]}>
                             New quiz
+                          </Text>
+                        </Pressable>
+                        <Pressable
+                          accessibilityRole="button"
+                          disabled={busy}
+                          onPress={() => void openGame(material)}
+                          style={[styles.cardAction, styles.gameAction]}>
+                          <Text style={[styles.cardActionText, styles.gameActionText]}>
+                            🎮 Play
                           </Text>
                         </Pressable>
                       </>
@@ -1248,6 +1280,54 @@ export default function LearningMaterialsScreen() {
           </View>
         </KeyboardAvoidingView>
       </Modal>
+
+      <Modal animationType="slide" onRequestClose={closeGame} transparent visible={showGame}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={styles.modalContainer}>
+          <Pressable
+            accessibilityLabel="Close game"
+            onPress={closeGame}
+            style={styles.modalBackdrop}
+          />
+          <View style={styles.modalCard}>
+            <View style={styles.formHeading}>
+              <View style={styles.formHeadingText}>
+                <Text style={styles.formTitle}>🎮 Quiz Blocks</Text>
+                <Text style={styles.formCaption}>
+                  {gameQuiz?.title ?? 'Loading quiz…'}
+                </Text>
+              </View>
+              <Pressable
+                accessibilityLabel="Close game"
+                accessibilityRole="button"
+                onPress={closeGame}
+                style={styles.closeButton}>
+                <Text style={styles.closeButtonText}>×</Text>
+              </Pressable>
+            </View>
+
+            {!gameQuiz ? (
+              <View style={styles.quizLoading}>
+                <ActivityIndicator color={Palette.primary} />
+                <Text style={styles.loadingText}>Loading quiz…</Text>
+              </View>
+            ) : gameQuiz.questions.length === 0 ? (
+              <Text style={styles.emptyText}>
+                No quiz questions yet — generate a quiz for this PDF first.
+              </Text>
+            ) : profileId !== null ? (
+              <QuizBlocksGame
+                quizId={gameQuiz.id}
+                questions={gameQuiz.questions}
+                title={gameQuiz.title}
+                userId={profileId}
+                onExit={closeGame}
+              />
+            ) : null}
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
     </View>
   );
 }
@@ -1439,6 +1519,13 @@ const styles = StyleSheet.create({
   },
   quizActionText: {
     color: Palette.onPrimary,
+    fontWeight: '800',
+  },
+  gameAction: {
+    backgroundColor: Palette.peachSoft,
+  },
+  gameActionText: {
+    color: '#B2602A',
     fontWeight: '800',
   },
   danger: {
