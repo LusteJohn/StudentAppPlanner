@@ -48,6 +48,17 @@ def extract_pdf_text(data: bytes) -> ExtractionResult:
         document.close()
 
 
+def select_pages(pages: list[ExtractedPage], page_numbers: list[int] | None) -> list[ExtractedPage]:
+    """Return the pages matching `page_numbers` (1-based).
+
+    If `page_numbers` is None/empty, all pages are returned (entire document).
+    """
+    if not page_numbers:
+        return pages
+    wanted = set(page_numbers)
+    return [page for page in pages if page.page_number in wanted]
+
+
 def chunk_text(text: str, max_chars: int = 4000, overlap: int = 200) -> list[str]:
     """Split text into overlapping chunks suitable for AI processing."""
     cleaned = " ".join(text.split())

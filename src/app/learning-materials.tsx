@@ -14,8 +14,16 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { extractAndQuiz } from '@/backend/api';
 import {
+  QUESTION_TYPE_META,
+  extractAndQuiz,
+  type DifficultyLevel,
+  type GeneratedQuestion,
+  type QuestionType,
+} from '@/backend/api';
+import {
+  deleteQuiz,
+  finalizeQuiz,
   getQuizForMaterial,
   saveGeneratedQuiz,
   type QuizWithQuestions,
@@ -84,6 +92,23 @@ export default function LearningMaterialsScreen() {
   const [answers, setAnswers] = useState<Record<number, string>>({});
   const [submitted, setSubmitted] = useState(false);
   const [currentQuestion, setCurrentQuestion] = useState(0);
+
+  // Quiz generator configuration.
+  const [generatorTarget, setGeneratorTarget] = useState<LearningMaterialEntry | null>(null);
+  const [showGenerator, setShowGenerator] = useState(false);
+  const [genCount, setGenCount] = useState(10);
+  const [genDifficulty, setGenDifficulty] = useState<DifficultyLevel>('medium');
+  const [genTypes, setGenTypes] = useState<QuestionType[]>(['multiple_choice']);
+  const [genScope, setGenScope] = useState<'entire' | 'pages'>('entire');
+  const [genPageStart, setGenPageStart] = useState('1');
+  const [genPageEnd, setGenPageEnd] = useState('1');
+  const [genBusy, setGenBusy] = useState(false);
+
+  // Draft review state.
+  const [draftQuestions, setDraftQuestions] = useState<GeneratedQuestion[]>([]);
+  const [draftQuizId, setDraftQuizId] = useState<number | null>(null);
+  const [editingIndex, setEditingIndex] = useState<number | null>(null);
+  const [editDraft, setEditDraft] = useState<GeneratedQuestion | null>(null);
 
   const loadAll = useCallback(async (id: number) => {
     setError(null);
@@ -173,30 +198,45 @@ export default function LearningMaterialsScreen() {
   };
 
   /**
-   * Send a material's stored PDF to the Render backend for extraction + quiz
-   * generation. Safe to call again to retry a failed/pending upload.
+   * Send a material's stored PDF to the Render backend for extraction, then
+   * store the generated questions as a draft quiz for review.
    */
-  const syncMaterial = async (material: LearningMaterialEntry) => {
+  const syncMaterial = async (
+    material: LearningMaterialEntry,
+    config: {
+      questionCount: number;
+      difficulty: DifficultyLevel;
+      questionTypes: QuestionType[];
+      pages: number[];
+    }
+  ) => {
     if (profileId === null) {
       throw new Error('Create a student profile before syncing materials.');
     }
 
     await learningMaterialRouter.setProcessingStatus(material.id, 'processing');
     try {
-      const result = await extractAndQuiz(material.storage_path, material.file_name, 5, 'medium');
-      await saveGeneratedQuiz({
+      const result = await extractAndQuiz(material.storage_path, material.file_name, {
+        questionCount: config.questionCount,
+        difficulty: config.difficulty,
+        questionTypes: config.questionTypes,
+        pages: config.pages,
+      });
+      const saved = await saveGeneratedQuiz({
         userId: profileId,
         materialId: material.id,
         subjectId: material.subject_id,
         title: `${material.title} — Quiz`,
-        difficulty: 'medium',
+        difficulty: config.difficulty,
         questions: result.questions,
+        status: 'draft',
       });
       await learningMaterialRouter.setProcessingStatus(
         material.id,
         'completed',
         result.page_count
       );
+      return { quizId: saved.quizId, questions: result.questions };
     } catch (aiError: unknown) {
       await learningMaterialRouter.setProcessingStatus(material.id, 'failed');
       throw aiError;
@@ -208,13 +248,173 @@ export default function LearningMaterialsScreen() {
     setBusy(true);
     setError(null);
     try {
-      await syncMaterial(material);
+      const result = await syncMaterial(material, {
+        questionCount: 10,
+        difficulty: 'medium',
+        questionTypes: ['multiple_choice'],
+        pages: [],
+      });
+      setDraftQuizId(result.quizId);
+      setDraftQuestions(result.questions);
       await loadAll(profileId);
     } catch (retryError: unknown) {
       setError(getErrorMessage(retryError));
       await loadAll(profileId);
     } finally {
       setBusy(false);
+    }
+  };
+
+  const openGenerator = (material: LearningMaterialEntry) => {
+    setGeneratorTarget(material);
+    setGenCount(10);
+    setGenDifficulty('medium');
+    setGenTypes(['multiple_choice']);
+    setGenScope('entire');
+    setGenPageStart('1');
+    setGenPageEnd(material.page_count ? String(material.page_count) : '1');
+    setDraftQuestions([]);
+    setDraftQuizId(null);
+    setEditingIndex(null);
+    setEditDraft(null);
+    setShowGenerator(true);
+    setError(null);
+  };
+
+  const closeGenerator = () => {
+    setShowGenerator(false);
+    setGeneratorTarget(null);
+    setDraftQuestions([]);
+    setDraftQuizId(null);
+    setEditingIndex(null);
+    setEditDraft(null);
+  };
+
+  const toggleGenType = (type: QuestionType) => {
+    setGenTypes((current) =>
+      current.includes(type)
+        ? current.filter((t) => t !== type)
+        : [...current, type]
+    );
+  };
+
+  const generateDraft = async () => {
+    if (!generatorTarget) return;
+    if (genTypes.length === 0) {
+      setError('Choose at least one question type.');
+      return;
+    }
+
+    let pages: number[] = [];
+    if (genScope === 'pages') {
+      const start = Math.max(1, Number(genPageStart) || 1);
+      const end = Math.max(start, Number(genPageEnd) || start);
+      for (let p = start; p <= end; p += 1) {
+        pages.push(p);
+      }
+    }
+
+    setGenBusy(true);
+    setError(null);
+    try {
+      // If a previous draft exists for this material, remove it first.
+      if (draftQuizId !== null) {
+        await deleteQuiz(draftQuizId);
+        setDraftQuizId(null);
+      }
+      const result = await syncMaterial(generatorTarget, {
+        questionCount: genCount,
+        difficulty: genDifficulty,
+        questionTypes: genTypes,
+        pages,
+      });
+      if (profileId !== null) {
+        await loadAll(profileId);
+      }
+      setDraftQuizId(result.quizId);
+      setDraftQuestions(result.questions);
+    } catch (genError: unknown) {
+      setError(getErrorMessage(genError));
+    } finally {
+      setGenBusy(false);
+    }
+  };
+
+  const removeDraftQuestion = async (index: number) => {
+    if (!generatorTarget) return;
+    const remaining = draftQuestions.filter((_, i) => i !== index);
+    setDraftQuestions(remaining);
+    // Persist the removal by rewriting the draft quiz.
+    if (draftQuizId !== null) {
+      await deleteQuiz(draftQuizId);
+      setDraftQuizId(null);
+    }
+    if (remaining.length > 0 && profileId !== null) {
+      const saved = await saveGeneratedQuiz({
+        userId: profileId,
+        materialId: generatorTarget.id,
+        subjectId: generatorTarget.subject_id,
+        title: `${generatorTarget.title} — Quiz`,
+        difficulty: genDifficulty,
+        questions: remaining,
+        status: 'draft',
+      });
+      setDraftQuizId(saved.quizId);
+    }
+  };
+
+  const startEditDraft = (index: number) => {
+    setEditingIndex(index);
+    setEditDraft({ ...draftQuestions[index], choices: [...draftQuestions[index].choices] });
+  };
+
+  const cancelEditDraft = () => {
+    setEditingIndex(null);
+    setEditDraft(null);
+  };
+
+  const saveEditDraft = async () => {
+    if (editingIndex === null || !editDraft || !generatorTarget) return;
+    const next = draftQuestions.map((q, i) => (i === editingIndex ? editDraft : q));
+    setDraftQuestions(next);
+    setEditingIndex(null);
+    setEditDraft(null);
+    if (draftQuizId !== null) {
+      await deleteQuiz(draftQuizId);
+      setDraftQuizId(null);
+    }
+    if (next.length > 0 && profileId !== null) {
+      const saved = await saveGeneratedQuiz({
+        userId: profileId,
+        materialId: generatorTarget.id,
+        subjectId: generatorTarget.subject_id,
+        title: `${generatorTarget.title} — Quiz`,
+        difficulty: genDifficulty,
+        questions: next,
+        status: 'draft',
+      });
+      setDraftQuizId(saved.quizId);
+    }
+  };
+
+  const finalizeDraft = async () => {
+    if (draftQuizId === null) return;
+    if (draftQuestions.length === 0) {
+      setError('Add at least one question before saving the quiz.');
+      return;
+    }
+    setGenBusy(true);
+    setError(null);
+    try {
+      await finalizeQuiz(draftQuizId);
+      if (profileId !== null) {
+        await loadAll(profileId);
+      }
+      closeGenerator();
+    } catch (finalizeError: unknown) {
+      setError(getErrorMessage(finalizeError));
+    } finally {
+      setGenBusy(false);
     }
   };
 
@@ -255,9 +455,11 @@ export default function LearningMaterialsScreen() {
   };
 
   const quizCorrectCount = quiz
-    ? quiz.questions.filter(
-        (question) => answers[question.id] === (question.correct_answer ?? '')
-      ).length
+    ? quiz.questions.filter((question) => {
+        const given = (answers[question.id] ?? '').trim().toLowerCase();
+        const correct = (question.correct_answer ?? '').trim().toLowerCase();
+        return given.length > 0 && given === correct;
+      }).length
     : 0;
 
   const saveMaterial = async () => {
@@ -308,9 +510,8 @@ export default function LearningMaterialsScreen() {
       closeForm();
       await loadAll(profileId);
 
-      // Send the PDF to the AI backend for text extraction + quiz generation.
-      await syncMaterial(created);
-      await loadAll(profileId);
+      // Open the quiz generator pre-filled for this new material.
+      openGenerator(created);
     } catch (saveError: unknown) {
       setError(getErrorMessage(saveError));
     } finally {
@@ -442,15 +643,26 @@ export default function LearningMaterialsScreen() {
                   </View>
                   <View style={styles.cardActions}>
                     {material.processing_status === 'completed' && (
-                      <Pressable
-                        accessibilityRole="button"
-                        disabled={busy}
-                        onPress={() => void openQuiz(material)}
-                        style={[styles.cardAction, styles.quizAction]}>
-                        <Text style={[styles.cardActionText, styles.quizActionText]}>
-                          Take quiz
-                        </Text>
-                      </Pressable>
+                      <>
+                        <Pressable
+                          accessibilityRole="button"
+                          disabled={busy}
+                          onPress={() => void openQuiz(material)}
+                          style={[styles.cardAction, styles.quizAction]}>
+                          <Text style={[styles.cardActionText, styles.quizActionText]}>
+                            Take quiz
+                          </Text>
+                        </Pressable>
+                        <Pressable
+                          accessibilityRole="button"
+                          disabled={busy}
+                          onPress={() => openGenerator(material)}
+                          style={[styles.cardAction, styles.retryAction]}>
+                          <Text style={[styles.cardActionText, styles.retryText]}>
+                            New quiz
+                          </Text>
+                        </Pressable>
+                      </>
                     )}
                     {(material.processing_status === 'failed' ||
                       material.processing_status === 'pending') && (
@@ -638,6 +850,8 @@ export default function LearningMaterialsScreen() {
                 {quiz.questions.map((question, index) => {
                   const selected = answers[question.id];
                   const correct = question.correct_answer ?? '';
+                  const isCorrect =
+                    (selected ?? '').trim().toLowerCase() === correct.trim().toLowerCase();
                   return (
                     <View key={question.id} style={styles.quizReviewItem}>
                       <Text style={styles.quizQuestionText}>
@@ -646,11 +860,11 @@ export default function LearningMaterialsScreen() {
                       <Text
                         style={[
                           styles.quizReviewAnswer,
-                          selected === correct ? styles.quizCorrect : styles.quizWrong,
+                          isCorrect ? styles.quizCorrect : styles.quizWrong,
                         ]}>
                         Your answer: {selected || '—'}
                       </Text>
-                      {selected !== correct && (
+                      {!isCorrect && (
                         <Text style={[styles.quizReviewAnswer, styles.quizCorrect]}>
                           Correct answer: {correct}
                         </Text>
@@ -694,25 +908,44 @@ export default function LearningMaterialsScreen() {
                   return (
                     <View style={styles.quizCard}>
                       <Text style={styles.quizQuestionText}>{question.question_text}</Text>
-                      {question.choices.map((choice) => {
-                        const isSelected = selected === choice;
-                        return (
-                          <Pressable
-                            accessibilityRole="button"
-                            accessibilityState={{ selected: isSelected }}
-                            key={choice}
-                            onPress={() => selectAnswer(question.id, choice)}
-                            style={[styles.quizChoice, isSelected && styles.quizChoiceSelected]}>
-                            <Text
-                              style={[
-                                styles.quizChoiceText,
-                                isSelected && styles.quizChoiceTextSelected,
-                              ]}>
-                              {choice}
-                            </Text>
-                          </Pressable>
-                        );
-                      })}
+                      {question.source_topic ? (
+                        <Text style={styles.quizExplanation}>
+                          Topic: {question.source_topic}
+                          {question.source_page_start
+                            ? ` · p.${question.source_page_start}`
+                            : ''}
+                        </Text>
+                      ) : null}
+                      {question.choices.length > 0 ? (
+                        question.choices.map((choice) => {
+                          const isSelected = selected === choice;
+                          return (
+                            <Pressable
+                              accessibilityRole="button"
+                              accessibilityState={{ selected: isSelected }}
+                              key={choice}
+                              onPress={() => selectAnswer(question.id, choice)}
+                              style={[styles.quizChoice, isSelected && styles.quizChoiceSelected]}>
+                              <Text
+                                style={[
+                                  styles.quizChoiceText,
+                                  isSelected && styles.quizChoiceTextSelected,
+                                ]}>
+                                {choice}
+                              </Text>
+                            </Pressable>
+                          );
+                        })
+                      ) : (
+                        <TextInput
+                          accessibilityLabel="Your answer"
+                          onChangeText={(value) => selectAnswer(question.id, value)}
+                          placeholder="Type your answer"
+                          placeholderTextColor={Palette.muted}
+                          style={styles.input}
+                          value={selected ?? ''}
+                        />
+                      )}
                     </View>
                   );
                 })()}
@@ -744,6 +977,274 @@ export default function LearningMaterialsScreen() {
                 </View>
               </ScrollView>
             )}
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
+      <Modal animationType="fade" onRequestClose={closeGenerator} transparent visible={showGenerator}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={styles.modalContainer}>
+          <Pressable
+            accessibilityLabel="Close quiz generator"
+            onPress={closeGenerator}
+            style={styles.modalBackdrop}
+          />
+          <View style={styles.modalCard}>
+            <View style={styles.formHeading}>
+              <View style={styles.formHeadingText}>
+                <Text style={styles.formTitle}>AI Quiz Generator</Text>
+                <Text style={styles.formCaption}>
+                  {generatorTarget?.title ?? 'Select a source'}
+                </Text>
+              </View>
+              <Pressable
+                accessibilityLabel="Close quiz generator"
+                accessibilityRole="button"
+                onPress={closeGenerator}
+                style={styles.closeButton}>
+                <Text style={styles.closeButtonText}>×</Text>
+              </Pressable>
+            </View>
+
+            {draftQuestions.length === 0 ? (
+              <ScrollView
+                contentContainerStyle={styles.modalFormContent}
+                keyboardShouldPersistTaps="handled"
+                showsVerticalScrollIndicator={false}
+                style={styles.modalScroll}>
+                <View style={styles.field}>
+                  <Text style={styles.fieldLabel}>Source scope</Text>
+                  <View style={styles.segmented}>
+                    {(['entire', 'pages'] as const).map((scope) => {
+                      const selected = genScope === scope;
+                      return (
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityState={{ selected }}
+                          key={scope}
+                          onPress={() => setGenScope(scope)}
+                          style={[styles.segment, selected && styles.segmentActive]}>
+                          <Text
+                            style={[styles.segmentText, selected && styles.segmentTextActive]}>
+                            {scope === 'entire' ? 'Entire PDF' : 'Page range'}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+
+                {genScope === 'pages' && (
+                  <View style={styles.field}>
+                    <Text style={styles.fieldLabel}>Pages</Text>
+                    <View style={styles.pageRow}>
+                      <TextInput
+                        keyboardType="number-pad"
+                        onChangeText={setGenPageStart}
+                        placeholder="From"
+                        placeholderTextColor={Palette.muted}
+                        style={[styles.input, styles.pageInput]}
+                        value={genPageStart}
+                      />
+                      <Text style={styles.pageDash}>to</Text>
+                      <TextInput
+                        keyboardType="number-pad"
+                        onChangeText={setGenPageEnd}
+                        placeholder="To"
+                        placeholderTextColor={Palette.muted}
+                        style={[styles.input, styles.pageInput]}
+                        value={genPageEnd}
+                      />
+                    </View>
+                  </View>
+                )}
+
+                <View style={styles.field}>
+                  <Text style={styles.fieldLabel}>Number of questions</Text>
+                  <View style={styles.countRow}>
+                    {[10, 15, 20].map((count) => {
+                      const selected = genCount === count;
+                      return (
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityState={{ selected }}
+                          key={count}
+                          onPress={() => setGenCount(count)}
+                          style={[styles.segment, selected && styles.segmentActive]}>
+                          <Text
+                            style={[styles.segmentText, selected && styles.segmentTextActive]}>
+                            {count}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+
+                <View style={styles.field}>
+                  <Text style={styles.fieldLabel}>Difficulty</Text>
+                  <View style={styles.chipWrap}>
+                    {(['easy', 'medium', 'hard', 'adaptive'] as DifficultyLevel[]).map((diff) => {
+                      const selected = genDifficulty === diff;
+                      return (
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityState={{ selected }}
+                          key={diff}
+                          onPress={() => setGenDifficulty(diff)}
+                          style={[styles.chip, selected && styles.subjectChipActive]}>
+                          <Text
+                            style={[styles.chipText, selected && styles.subjectChipTextActive]}>
+                            {diff.charAt(0).toUpperCase() + diff.slice(1)}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+
+                <View style={styles.field}>
+                  <Text style={styles.fieldLabel}>Question types</Text>
+                  <View style={styles.chipWrap}>
+                    {(Object.keys(QUESTION_TYPE_META) as QuestionType[]).map((type) => {
+                      const selected = genTypes.includes(type);
+                      return (
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityState={{ selected }}
+                          key={type}
+                          onPress={() => toggleGenType(type)}
+                          style={[styles.chip, selected && styles.subjectChipActive]}>
+                          <Text
+                            style={[styles.chipText, selected && styles.subjectChipTextActive]}>
+                            {QUESTION_TYPE_META[type]}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+              </ScrollView>
+            ) : (
+              <ScrollView
+                contentContainerStyle={styles.modalFormContent}
+                keyboardShouldPersistTaps="handled"
+                showsVerticalScrollIndicator={false}
+                style={styles.modalScroll}>
+                <Text style={styles.reviewHeader}>
+                  Review {draftQuestions.length} generated questions before saving
+                </Text>
+                {draftQuestions.map((question, index) => (
+                  <View key={index} style={styles.reviewCard}>
+                    {editingIndex === index && editDraft ? (
+                      <View style={styles.field}>
+                        <Text style={styles.fieldLabel}>Question</Text>
+                        <TextInput
+                          multiline
+                          onChangeText={(question_text) =>
+                            setEditDraft({ ...editDraft, question_text })
+                          }
+                          style={styles.input}
+                          value={editDraft.question_text}
+                        />
+                        <Text style={styles.fieldLabel}>Correct answer</Text>
+                        <TextInput
+                          onChangeText={(correct_answer) =>
+                            setEditDraft({ ...editDraft, correct_answer })
+                          }
+                          style={styles.input}
+                          value={editDraft.correct_answer}
+                        />
+                        <Text style={styles.fieldLabel}>Explanation</Text>
+                        <TextInput
+                          multiline
+                          onChangeText={(explanation) => setEditDraft({ ...editDraft, explanation })}
+                          style={styles.input}
+                          value={editDraft.explanation}
+                        />
+                        <View style={styles.formActions}>
+                          <Pressable onPress={cancelEditDraft} style={styles.formCancel}>
+                            <Text style={styles.formCancelText}>Cancel</Text>
+                          </Pressable>
+                          <Pressable onPress={() => void saveEditDraft()} style={styles.formSave}>
+                            <Text style={styles.formSaveText}>Save</Text>
+                          </Pressable>
+                        </View>
+                      </View>
+                    ) : (
+                      <>
+                        <View style={styles.reviewMeta}>
+                          <Text style={styles.reviewBadge}>
+                            {QUESTION_TYPE_META[question.question_type] ?? question.question_type}
+                          </Text>
+                          <Text style={styles.reviewBadge}>{question.difficulty}</Text>
+                        </View>
+                        <Text style={styles.quizQuestionText}>
+                          {index + 1}. {question.question_text}
+                        </Text>
+                        {question.choices.map((choice) => (
+                          <Text key={choice} style={styles.reviewChoice}>
+                            • {choice}
+                          </Text>
+                        ))}
+                        <Text style={styles.quizReviewAnswer}>Answer: {question.correct_answer}</Text>
+                        {question.explanation ? (
+                          <Text style={styles.quizExplanation}>{question.explanation}</Text>
+                        ) : null}
+                        <View style={styles.cardActions}>
+                          <Pressable
+                            onPress={() => startEditDraft(index)}
+                            style={styles.cardAction}>
+                            <Text style={styles.cardActionText}>Edit</Text>
+                          </Pressable>
+                          <Pressable
+                            onPress={() => void removeDraftQuestion(index)}
+                            style={styles.cardAction}>
+                            <Text style={[styles.cardActionText, styles.danger]}>Remove</Text>
+                          </Pressable>
+                        </View>
+                      </>
+                    )}
+                  </View>
+                ))}
+              </ScrollView>
+            )}
+
+            <View style={styles.formActions}>
+              <Pressable
+                accessibilityRole="button"
+                disabled={genBusy}
+                onPress={closeGenerator}
+                style={styles.formCancel}>
+                <Text style={styles.formCancelText}>Cancel</Text>
+              </Pressable>
+              {draftQuestions.length === 0 ? (
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={genBusy}
+                  onPress={() => void generateDraft()}
+                  style={[styles.formSave, genBusy && styles.disabled]}>
+                  {genBusy ? (
+                    <ActivityIndicator color={Palette.onPrimary} />
+                  ) : (
+                    <Text style={styles.formSaveText}>Generate</Text>
+                  )}
+                </Pressable>
+              ) : (
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={genBusy}
+                  onPress={() => void finalizeDraft()}
+                  style={[styles.formSave, genBusy && styles.disabled]}>
+                  {genBusy ? (
+                    <ActivityIndicator color={Palette.onPrimary} />
+                  ) : (
+                    <Text style={styles.formSaveText}>Save quiz</Text>
+                  )}
+                </Pressable>
+              )}
+            </View>
           </View>
         </KeyboardAvoidingView>
       </Modal>
@@ -1169,5 +1670,91 @@ const styles = StyleSheet.create({
   },
   disabled: {
     opacity: 0.6,
+  },
+  segmented: {
+    backgroundColor: Palette.surfaceMuted,
+    borderRadius: 13,
+    flexDirection: 'row',
+    gap: 4,
+    padding: 4,
+  },
+  segment: {
+    alignItems: 'center',
+    borderRadius: 10,
+    flex: 1,
+    paddingVertical: 9,
+  },
+  segmentActive: {
+    backgroundColor: Palette.primary,
+  },
+  segmentText: {
+    color: Palette.inkSoft,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  segmentTextActive: {
+    color: Palette.onPrimary,
+    fontWeight: '800',
+  },
+  pageRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 10,
+  },
+  pageInput: {
+    flex: 1,
+  },
+  pageDash: {
+    color: Palette.muted,
+    fontSize: 12,
+  },
+  countRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  chipWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  chip: {
+    backgroundColor: Palette.surfaceMuted,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  chipText: {
+    color: Palette.inkSoft,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  reviewHeader: {
+    color: Palette.inkSoft,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  reviewCard: {
+    backgroundColor: Palette.surfaceMuted,
+    borderRadius: 14,
+    gap: 6,
+    padding: 12,
+  },
+  reviewMeta: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  reviewBadge: {
+    backgroundColor: Palette.primaryTint,
+    borderRadius: 8,
+    color: Palette.primaryDeep,
+    fontSize: 10,
+    fontWeight: '800',
+    overflow: 'hidden',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  reviewChoice: {
+    color: Palette.inkSoft,
+    fontSize: 12,
   },
 });
