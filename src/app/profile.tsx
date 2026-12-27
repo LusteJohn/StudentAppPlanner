@@ -15,13 +15,15 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { gamificationRouter } from '@/backend/gamification/router';
+import type { GamificationSummary } from '@/backend/gamification/gamificationModel';
 import { profileRouter } from '@/backend/profile/router';
 import type {
   EducationLevel,
   StudentProfile,
   StudentProfileInput,
 } from '@/backend/profile/profileModel';
-import { Palette } from '@/constants/theme';
+import { CardShadow, Palette } from '@/constants/theme';
 import { useAppearance } from '@/contexts/appearance-context';
 
 type ProfileForm = {
@@ -153,6 +155,7 @@ export default function ProfileScreen() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [summary, setSummary] = useState<GamificationSummary | null>(null);
 
   const loadProfiles = useCallback(async () => {
     setError(null);
@@ -163,6 +166,14 @@ export default function ProfileScreen() {
     }
   }, []);
 
+  const loadSummary = useCallback(async (userId: number) => {
+    try {
+      setSummary(await gamificationRouter.getSummary(userId));
+    } catch {
+      // Gamification is best-effort.
+    }
+  }, []);
+
   useEffect(() => {
     let active = true;
     profileRouter
@@ -170,6 +181,10 @@ export default function ProfileScreen() {
       .then((loadedProfiles) => {
         if (active) {
           setProfiles(loadedProfiles);
+          const first = loadedProfiles[0];
+          if (first) {
+            void loadSummary(first.id);
+          }
         }
       })
       .catch((loadError: unknown) => {
@@ -186,7 +201,7 @@ export default function ProfileScreen() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [loadSummary]);
 
   const openNewProfile = () => {
     setForm(EMPTY_FORM);
@@ -303,6 +318,98 @@ export default function ProfileScreen() {
                 <Text style={styles.heroStar}>✦</Text>
               </View>
             </View>
+
+            {summary && (
+              <View style={[styles.gamifyCard, { backgroundColor: colors.surface }]}>
+                <View style={styles.gamifyHeader}>
+                  <View>
+                    <Text style={[styles.gamifyEyebrow, { color: colors.muted }]}>
+                      LEARNING HUB
+                    </Text>
+                    <Text style={[styles.gamifyLevel, { color: colors.text }]}>
+                      Level {summary.level}
+                    </Text>
+                  </View>
+                  <View style={styles.gamifyXpBox}>
+                    <Text style={[styles.gamifyXp, { color: colors.lavender }]}>
+                      {summary.totalXp}
+                    </Text>
+                    <Text style={[styles.gamifyXpLabel, { color: colors.muted }]}>XP</Text>
+                  </View>
+                </View>
+
+                <View style={styles.gamifyProgressTrack}>
+                  <View
+                    style={[
+                      styles.gamifyProgressFill,
+                      { width: `${Math.round(summary.progress * 100)}%`, backgroundColor: colors.lavender },
+                    ]}
+                  />
+                </View>
+                <Text style={[styles.gamifyProgressLabel, { color: colors.muted }]}>
+                  {summary.xpIntoLevel} / {summary.xpForNextLevel} XP to level {summary.level + 1}
+                </Text>
+
+                <View style={styles.gamifyStatsRow}>
+                  <View style={styles.gamifyStat}>
+                    <Text style={styles.gamifyStatEmoji}>🔥</Text>
+                    <Text style={[styles.gamifyStatValue, { color: colors.text }]}>
+                      {summary.currentStreak}
+                    </Text>
+                    <Text style={[styles.gamifyStatLabel, { color: colors.muted }]}>
+                      Day streak
+                    </Text>
+                  </View>
+                  <View style={styles.gamifyStat}>
+                    <Text style={styles.gamifyStatEmoji}>🏅</Text>
+                    <Text style={[styles.gamifyStatValue, { color: colors.text }]}>
+                      {summary.unlockedAchievements.length}
+                    </Text>
+                    <Text style={[styles.gamifyStatLabel, { color: colors.muted }]}>
+                      Badges
+                    </Text>
+                  </View>
+                  <View style={styles.gamifyStat}>
+                    <Text style={styles.gamifyStatEmoji}>⚡</Text>
+                    <Text style={[styles.gamifyStatValue, { color: colors.text }]}>
+                      {summary.todayXp}
+                    </Text>
+                    <Text style={[styles.gamifyStatLabel, { color: colors.muted }]}>
+                      XP today
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.gamifyBadges}>
+                  {summary.allAchievements.map((achievement) => {
+                    const unlocked = summary.unlockedAchievements.some(
+                      (u) => u.code === achievement.code
+                    );
+                    return (
+                      <View
+                        key={achievement.code}
+                        style={[
+                          styles.gamifyBadge,
+                          unlocked ? styles.gamifyBadgeUnlocked : styles.gamifyBadgeLocked,
+                        ]}>
+                        <Text style={styles.gamifyBadgeIcon}>{achievement.icon ?? '🏆'}</Text>
+                        <Text
+                          style={[
+                            styles.gamifyBadgeTitle,
+                            { color: unlocked ? colors.text : colors.muted },
+                          ]}
+                          numberOfLines={2}>
+                          {achievement.title}
+                        </Text>
+                      </View>
+                    );
+                  })}
+                </View>
+                <Text style={[styles.gamifyNote, { color: colors.muted }]}>
+                  XP is a motivational measure, not an official academic grade.
+                </Text>
+              </View>
+            )}
 
             <View style={styles.sectionHeader}>
               <View>
@@ -663,6 +770,112 @@ const styles = StyleSheet.create({
   },
   flex: {
     flex: 1,
+  },
+  gamifyCard: {
+    borderRadius: 24,
+    padding: 18,
+    ...CardShadow,
+  },
+  gamifyHeader: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  gamifyEyebrow: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 1.2,
+  },
+  gamifyLevel: {
+    fontSize: 22,
+    fontWeight: '900',
+    marginTop: 2,
+  },
+  gamifyXpBox: {
+    alignItems: 'center',
+  },
+  gamifyXp: {
+    fontSize: 26,
+    fontWeight: '900',
+  },
+  gamifyXpLabel: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 1,
+  },
+  gamifyProgressTrack: {
+    backgroundColor: Palette.surfaceMuted,
+    borderRadius: 8,
+    height: 10,
+    marginTop: 14,
+    overflow: 'hidden',
+  },
+  gamifyProgressFill: {
+    borderRadius: 8,
+    height: 10,
+  },
+  gamifyProgressLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    marginTop: 6,
+  },
+  gamifyStatsRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 14,
+  },
+  gamifyStat: {
+    alignItems: 'center',
+    backgroundColor: Palette.surfaceMuted,
+    borderRadius: 14,
+    flex: 1,
+    paddingVertical: 10,
+  },
+  gamifyStatEmoji: {
+    fontSize: 16,
+  },
+  gamifyStatValue: {
+    fontSize: 16,
+    fontWeight: '900',
+    marginTop: 2,
+  },
+  gamifyStatLabel: {
+    fontSize: 10,
+    fontWeight: '700',
+    marginTop: 1,
+  },
+  gamifyBadges: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+    marginTop: 14,
+  },
+  gamifyBadge: {
+    alignItems: 'center',
+    borderRadius: 14,
+    paddingHorizontal: 8,
+    paddingVertical: 10,
+    width: 92,
+  },
+  gamifyBadgeUnlocked: {
+    backgroundColor: Palette.primaryTint,
+  },
+  gamifyBadgeLocked: {
+    backgroundColor: Palette.surfaceMuted,
+    opacity: 0.55,
+  },
+  gamifyBadgeIcon: {
+    fontSize: 22,
+  },
+  gamifyBadgeTitle: {
+    fontSize: 10,
+    fontWeight: '800',
+    marginTop: 4,
+    textAlign: 'center',
+  },
+  gamifyNote: {
+    fontSize: 10,
+    marginTop: 12,
   },
   fullScreen: {
     flex: 1,

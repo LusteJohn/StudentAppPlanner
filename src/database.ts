@@ -295,6 +295,47 @@ CREATE INDEX IF NOT EXISTS idx_quiz_attempts_user
 CREATE INDEX IF NOT EXISTS idx_quiz_answers_attempt
   ON quiz_answers(attempt_id);
 
+-- Gamification: XP ledger, achievements, streaks.
+CREATE TABLE IF NOT EXISTS xp_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+  activity TEXT NOT NULL,
+  amount INTEGER NOT NULL CHECK (amount >= 0),
+  reference_id INTEGER,
+  note TEXT,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS achievements (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  code TEXT NOT NULL UNIQUE,
+  title TEXT NOT NULL,
+  description TEXT NOT NULL,
+  icon TEXT,
+  xp_reward INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS user_achievements (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+  achievement_id INTEGER NOT NULL REFERENCES achievements(id) ON DELETE CASCADE,
+  unlocked_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE (user_id, achievement_id)
+);
+
+CREATE TABLE IF NOT EXISTS user_streaks (
+  user_id INTEGER PRIMARY KEY REFERENCES profiles(id) ON DELETE CASCADE,
+  current_streak INTEGER NOT NULL DEFAULT 0,
+  longest_streak INTEGER NOT NULL DEFAULT 0,
+  last_activity_date TEXT,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_xp_events_user_created
+  ON xp_events(user_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_user_achievements_user
+  ON user_achievements(user_id);
+
 CREATE INDEX IF NOT EXISTS idx_subjects_profile_id
   ON subjects(profile_id);
 CREATE INDEX IF NOT EXISTS idx_class_schedules_subject_weekday

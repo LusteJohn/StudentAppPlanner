@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 
 import { CardShadow, Palette } from '@/constants/theme';
+import { gamificationRouter } from '@/backend/gamification/router';
 import {
   completeAttempt,
   createAttempt,
@@ -66,6 +67,8 @@ export default function QuizBlocksGame({
   const [level, setLevel] = useState(1);
   const [finished, setFinished] = useState(false);
   const [bonus, setBonus] = useState(0);
+  const [xpAwarded, setXpAwarded] = useState(0);
+  const [unlockedNames, setUnlockedNames] = useState<string[]>([]);
   const questionStart = useRef<number>(0);
 
   const total = questions.length;
@@ -159,6 +162,29 @@ export default function QuizBlocksGame({
       if (attemptId !== null) {
         completeAttempt(attemptId).catch(() => {});
       }
+      // Award XP based on performance (first-attempt / improvement / daily limits
+      // are enforced by the gamification controller).
+      gamificationRouter
+        .recordQuizCompletion({
+          userId,
+          quizId,
+          questionCount: total,
+          correctCount: nextCleared.size,
+          gameMode: 'quiz_blocks',
+        })
+        .then((awards) => {
+          const totalAward = awards.reduce((sum, a) => sum + a.amount, 0);
+          if (totalAward > 0) {
+            setXpAwarded(totalAward);
+          }
+          const names = awards
+            .flatMap((a) => a.unlocked.map((u) => u.title))
+            .filter(Boolean);
+          if (names.length > 0) {
+            setUnlockedNames(names);
+          }
+        })
+        .catch(() => {});
     }
   };
 
@@ -167,7 +193,7 @@ export default function QuizBlocksGame({
     return (
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         <View style={[styles.summaryCard, CardShadow]}>
-          <Text style={styles.summaryEmoji}>ðŸ†</Text>
+          <Text style={styles.summaryEmoji}>🏆</Text>
           <Text style={styles.summaryTitle}>Board complete!</Text>
           <Text style={styles.summaryScore}>{score} pts</Text>
           <Text style={styles.summarySubtitle}>{title}</Text>
@@ -193,6 +219,21 @@ export default function QuizBlocksGame({
 
           <Text style={styles.summaryLevel}>Level {level} reached</Text>
 
+          {xpAwarded > 0 && (
+            <View style={styles.xpBanner}>
+              <Text style={styles.xpBannerText}>+{xpAwarded} XP earned</Text>
+            </View>
+          )}
+          {unlockedNames.length > 0 && (
+            <View style={styles.achievementList}>
+              {unlockedNames.map((name) => (
+                <View key={name} style={styles.achievementChip}>
+                  <Text style={styles.achievementChipText}>🏅 {name}</Text>
+                </View>
+              ))}
+            </View>
+          )}
+
           <View style={styles.summaryActions}>
             <Pressable
               accessibilityRole="button"
@@ -204,6 +245,8 @@ export default function QuizBlocksGame({
                 setAttempts(0);
                 setLevel(1);
                 setBonus(0);
+                setXpAwarded(0);
+                setUnlockedNames([]);
                 setFinished(false);
               }}
               style={styles.secondaryButton}>
@@ -230,7 +273,7 @@ export default function QuizBlocksGame({
         </View>
         <View style={styles.statChip}>
           <Text style={styles.statChipLabel}>Combo</Text>
-          <Text style={styles.statChipValue}>ðŸ”¥ {combo}</Text>
+          <Text style={styles.statChipValue}>🔥 {combo}</Text>
         </View>
         <View style={styles.statChip}>
           <Text style={styles.statChipLabel}>Level</Text>
@@ -624,6 +667,36 @@ const styles = StyleSheet.create({
     color: Palette.muted,
     fontSize: 12,
     marginTop: 2,
+  },
+  xpBanner: {
+    backgroundColor: Palette.primaryTint,
+    borderRadius: 14,
+    marginTop: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+  },
+  xpBannerText: {
+    color: Palette.primaryDeep,
+    fontSize: 14,
+    fontWeight: '900',
+  },
+  achievementList: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    justifyContent: 'center',
+    marginTop: 10,
+  },
+  achievementChip: {
+    backgroundColor: Palette.peachSoft,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  achievementChipText: {
+    color: '#B2602A',
+    fontSize: 12,
+    fontWeight: '800',
   },
   summaryGrid: {
     flexDirection: 'row',
