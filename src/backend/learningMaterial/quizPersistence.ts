@@ -9,7 +9,7 @@ export type SavedQuiz = {
 
 /**
  * Persist AI-generated questions into quizzes / quiz_questions / quiz_choices.
- * Updates question_count on the quiz.
+ * The quiz starts as a draft so the learner can review/edit before finalizing.
  */
 export async function saveGeneratedQuiz(input: {
   userId: number;
@@ -18,20 +18,25 @@ export async function saveGeneratedQuiz(input: {
   title: string;
   difficulty: string;
   questions: GeneratedQuestion[];
+  status?: 'draft' | 'published';
+  topicId?: number | null;
 }): Promise<SavedQuiz> {
   const database = await initializeDatabase();
   const total = input.questions.length;
+  const status = input.status ?? 'draft';
 
   const quizResult = await database.runAsync(
     `INSERT INTO quizzes
-       (user_id, material_id, subject_id, title, difficulty, question_count, quiz_status)
-     VALUES (?, ?, ?, ?, ?, ?, 'published')`,
+       (user_id, material_id, subject_id, title, topic_id, difficulty, question_count, quiz_status)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     input.userId,
     input.materialId,
     input.subjectId,
     input.title,
+    input.topicId ?? null,
     input.difficulty,
-    total
+    total,
+    status
   );
   const quizId = quizResult.lastInsertRowId;
 
@@ -40,14 +45,17 @@ export async function saveGeneratedQuiz(input: {
     const questionResult = await database.runAsync(
       `INSERT INTO quiz_questions
          (quiz_id, question_text, question_type, difficulty, correct_answer,
-          explanation, question_order)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          explanation, source_topic, source_page_start, source_page_end, question_order)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       quizId,
       question.question_text,
       question.question_type || 'multiple_choice',
       question.difficulty || input.difficulty,
       question.correct_answer,
       question.explanation,
+      question.source_topic ?? null,
+      question.source_page_start ?? null,
+      question.source_page_end ?? null,
       index
     );
     const questionId = questionResult.lastInsertRowId;
@@ -72,6 +80,9 @@ export type QuizQuestion = {
   difficulty: string | null;
   correct_answer: string | null;
   explanation: string | null;
+  source_topic: string | null;
+  source_page_start: number | null;
+  source_page_end: number | null;
   question_order: number;
   choices: string[];
 };
@@ -82,6 +93,7 @@ export type QuizWithQuestions = {
   subject_id: number | null;
   title: string;
   difficulty: string | null;
+  quiz_status: string;
   question_count: number;
   questions: QuizQuestion[];
 };
@@ -95,9 +107,11 @@ export async function getQuizForMaterial(materialId: number): Promise<QuizWithQu
     subject_id: number | null;
     title: string;
     difficulty: string | null;
+    quiz_status: string;
     question_count: number;
   }>(
-    'SELECT id, material_id, subject_id, title, difficulty, question_count FROM quizzes WHERE material_id = ? ORDER BY id DESC',
+    `SELECT id, material_id, subject_id, title, difficulty, quiz_status, question_count
+     FROM quizzes WHERE material_id = ? ORDER BY id DESC`,
     materialId
   );
   if (!quiz) {
@@ -111,9 +125,13 @@ export async function getQuizForMaterial(materialId: number): Promise<QuizWithQu
     difficulty: string | null;
     correct_answer: string | null;
     explanation: string | null;
+    source_topic: string | null;
+    source_page_start: number | null;
+    source_page_end: number | null;
     question_order: number;
   }>(
-    `SELECT id, question_text, question_type, difficulty, correct_answer, explanation, question_order
+    `SELECT id, question_text, question_type, difficulty, correct_answer, explanation,
+            source_topic, source_page_start, source_page_end, question_order
      FROM quiz_questions WHERE quiz_id = ? ORDER BY question_order ASC, id ASC`,
     quiz.id
   );
@@ -128,4 +146,76 @@ export async function getQuizForMaterial(materialId: number): Promise<QuizWithQu
   }
 
   return { ...quiz, questions: withChoices };
+}
+
+/** Load a quiz by ID with all its questions and choices. */
+export async function getQuizById(quizId: number): Promise<QuizWithQuestions | null> {
+  const database = await initializeDatabase();
+  const quiz = await database.getFirstAsync<{
+    id: number;
+    material_id: number | null;
+    subject_id: number | null;
+    title: string;
+    difficulty: string | null;
+    quiz_status: string;
+    question_count: number;
+  }>(
+    `SELECT id, material_id, subject_id, title, difficulty, quiz_status, question_count
+     FROM quizzes WHERE id = ?`,
+    quizId
+  );
+  if (!quiz) {
+    return null;
+  }
+
+  const questions = await database.getAllAsync<{
+    id: number;
+    question_text: string;
+    question_type: string;
+    difficulty: string | null;
+    correct_answer: string | null;
+    explanation: string | null;
+    source_topic: string | null;
+    source_page_start: number | null;
+    source_page_end: number | null;
+    question_order: number;
+  }>(
+    `SELECT id, question_text, question_type, difficulty, correct_answer, explanation,
+            source_topic, source_page_start, source_page_end, question_order
+     FROM quiz_questions WHERE quiz_id = ? ORDER BY question_order ASC, id ASC`,
+    quizId
+  );
+
+  const withChoices: QuizQuestion[] = [];
+  for (const question of questions) {
+    const choices = await database.getAllAsync<{ choice_text: string }>(
+      'SELECT choice_text FROM quiz_choices WHERE question_id = ? ORDER BY choice_order ASC, id ASC',
+      question.id
+    );
+    withChoices.push({ ...question, choices: choices.map((choice) => choice.choice_text) });
+  }
+
+  return { ...quiz, questions: withChoices };
+}
+
+/** Finalize (publish) a draft quiz after review. */
+export async function finalizeQuiz(quizId: number): Promise<void> {
+  const database = await initializeDatabase();
+  const countRow = await database.getFirstAsync<{ count: number }>(
+    'SELECT COUNT(*) AS count FROM quiz_questions WHERE quiz_id = ?',
+    quizId
+  );
+  await database.runAsync(
+    `UPDATE quizzes
+     SET quiz_status = 'published', question_count = ?, updated_at = CURRENT_TIMESTAMP
+     WHERE id = ?`,
+    countRow?.count ?? 0,
+    quizId
+  );
+}
+
+/** Delete a quiz (used when the learner discards a draft). */
+export async function deleteQuiz(quizId: number): Promise<void> {
+  const database = await initializeDatabase();
+  await database.runAsync('DELETE FROM quizzes WHERE id = ?', quizId);
 }

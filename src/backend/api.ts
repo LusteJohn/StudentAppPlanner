@@ -21,12 +21,25 @@ export type ExtractionResponse = {
   chunk_count: number;
 };
 
+export type QuestionType =
+  | 'multiple_choice'
+  | 'true_or_false'
+  | 'identification'
+  | 'fill_in_the_blank'
+  | 'matching_type'
+  | 'scenario_based';
+
+export type DifficultyLevel = 'easy' | 'medium' | 'hard' | 'adaptive';
+
 export type GeneratedQuestion = {
   question_text: string;
-  question_type: string;
+  question_type: QuestionType;
   difficulty: string;
   correct_answer: string;
   explanation: string;
+  source_topic: string | null;
+  source_page_start: number | null;
+  source_page_end: number | null;
   choices: string[];
 };
 
@@ -45,6 +58,16 @@ export type HealthResponse = {
   status: string;
   ai_provider: string;
   ai_configured: boolean;
+};
+
+export type QuizConfig = {
+  questionCount?: number;
+  difficulty?: DifficultyLevel;
+  questionTypes?: QuestionType[];
+  /** 1-based page numbers to limit the source; empty = entire document. */
+  pages?: number[];
+  /** Optional topic hint for the AI. */
+  topic?: string;
 };
 
 async function parseError(response: Response): Promise<string> {
@@ -112,20 +135,33 @@ async function uploadPdf<T>(
 }
 
 /** Upload a PDF and extract its text, page by page. */
-export async function extractPdf(uri: string, name: string): Promise<ExtractionResponse> {
-  return uploadPdf<ExtractionResponse>('/extract', uri, name, {});
+export async function extractPdf(
+  uri: string,
+  name: string,
+  pages: number[] = []
+): Promise<ExtractionResponse> {
+  const parameters: Record<string, string> = {};
+  if (pages.length > 0) {
+    parameters.pages = pages.join(',');
+  }
+  return uploadPdf<ExtractionResponse>('/extract', uri, name, parameters);
 }
 
 /** Generate quiz questions from study material text. */
 export async function generateQuiz(
   text: string,
-  questionCount = 5,
-  difficulty: 'easy' | 'medium' | 'hard' = 'medium'
+  config: QuizConfig = {}
 ): Promise<GenerateQuizResponse> {
   const response = await fetch(`${API_BASE_URL}/generate-quiz`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text, question_count: questionCount, difficulty }),
+    body: JSON.stringify({
+      text,
+      question_count: config.questionCount ?? 10,
+      difficulty: config.difficulty ?? 'medium',
+      question_types: config.questionTypes ?? ['multiple_choice'],
+      topic: config.topic ?? null,
+    }),
   });
   if (!response.ok) {
     throw new Error(await parseError(response));
@@ -137,11 +173,28 @@ export async function generateQuiz(
 export async function extractAndQuiz(
   uri: string,
   name: string,
-  questionCount = 5,
-  difficulty: 'easy' | 'medium' | 'hard' = 'medium'
+  config: QuizConfig = {}
 ): Promise<ExtractAndQuizResponse> {
-  return uploadPdf<ExtractAndQuizResponse>('/extract-and-quiz', uri, name, {
-    question_count: String(questionCount),
-    difficulty,
-  });
+  const parameters: Record<string, string> = {
+    question_count: String(config.questionCount ?? 10),
+    difficulty: config.difficulty ?? 'medium',
+    question_types: (config.questionTypes ?? ['multiple_choice']).join(','),
+  };
+  if (config.pages && config.pages.length > 0) {
+    parameters.pages = config.pages.join(',');
+  }
+  if (config.topic) {
+    parameters.topic = config.topic;
+  }
+  return uploadPdf<ExtractAndQuizResponse>('/extract-and-quiz', uri, name, parameters);
 }
+
+/** Convenience map of the supported question types. */
+export const QUESTION_TYPE_META: Record<QuestionType, string> = {
+  multiple_choice: 'Multiple Choice',
+  true_or_false: 'True or False',
+  identification: 'Identification',
+  fill_in_the_blank: 'Fill in the Blank',
+  matching_type: 'Matching Type',
+  scenario_based: 'Scenario-Based',
+};
