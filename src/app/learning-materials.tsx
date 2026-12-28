@@ -23,9 +23,13 @@ import {
 } from '@/backend/api';
 import {
   deleteQuiz,
+  deleteQuizzesForMaterial,
   finalizeQuiz,
+  getQuizById,
   getQuizForMaterial,
+  listQuizzesByUser,
   saveGeneratedQuiz,
+  type QuizSummary,
   type QuizWithQuestions,
 } from '@/backend/learningMaterial/quizPersistence';
 import { learningMaterialRouter } from '@/backend/learningMaterial/router';
@@ -77,6 +81,8 @@ export default function LearningMaterialsScreen() {
   const [profileId, setProfileId] = useState<number | null>(null);
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [materials, setMaterials] = useState<LearningMaterialEntry[]>([]);
+  const [quizzes, setQuizzes] = useState<QuizSummary[]>([]);
+  const [tab, setTab] = useState<'quizzes' | 'pdfs'>('quizzes');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -118,12 +124,14 @@ export default function LearningMaterialsScreen() {
   const loadAll = useCallback(async (id: number) => {
     setError(null);
     try {
-      const [loadedSubjects, loadedMaterials] = await Promise.all([
+      const [loadedSubjects, loadedMaterials, loadedQuizzes] = await Promise.all([
         subjectRouter.list({ profileId: id, includeArchived: true }),
         learningMaterialRouter.listByUser(id),
+        listQuizzesByUser(id),
       ]);
       setSubjects(loadedSubjects);
       setMaterials(loadedMaterials);
+      setQuizzes(loadedQuizzes);
     } catch (loadError: unknown) {
       setError(getErrorMessage(loadError));
     }
@@ -416,6 +424,7 @@ export default function LearningMaterialsScreen() {
         await loadAll(profileId);
       }
       closeGenerator();
+      setTab('quizzes');
     } catch (finalizeError: unknown) {
       setError(getErrorMessage(finalizeError));
     } finally {
@@ -423,7 +432,7 @@ export default function LearningMaterialsScreen() {
     }
   };
 
-  const openQuiz = async (material: LearningMaterialEntry) => {
+  const openQuizForMaterial = async (material: LearningMaterialEntry) => {
     setError(null);
     setQuizMaterialTitle(material.title);
     setQuiz(null);
@@ -442,6 +451,25 @@ export default function LearningMaterialsScreen() {
     }
   };
 
+  const openQuizById = async (summary: QuizSummary) => {
+    setError(null);
+    setQuizMaterialTitle(summary.title);
+    setQuiz(null);
+    setAnswers({});
+    setSubmitted(false);
+    setCurrentQuestion(0);
+    setQuizLoading(true);
+    setShowQuiz(true);
+    try {
+      const loaded = await getQuizById(summary.id);
+      setQuiz(loaded);
+    } catch (quizError: unknown) {
+      setError(getErrorMessage(quizError));
+    } finally {
+      setQuizLoading(false);
+    }
+  };
+
   const closeQuiz = () => {
     setShowQuiz(false);
     setQuiz(null);
@@ -450,7 +478,7 @@ export default function LearningMaterialsScreen() {
     setCurrentQuestion(0);
   };
 
-  const openGame = async (material: LearningMaterialEntry) => {
+  const openGameForMaterial = async (material: LearningMaterialEntry) => {
     setError(null);
     setGameQuiz(null);
     setShowGame(true);
@@ -463,9 +491,59 @@ export default function LearningMaterialsScreen() {
     }
   };
 
+  const openGameById = async (summary: QuizSummary) => {
+    setError(null);
+    setGameQuiz(null);
+    setShowGame(true);
+    try {
+      const loaded = await getQuizById(summary.id);
+      setGameQuiz(loaded);
+    } catch (gameError: unknown) {
+      setError(getErrorMessage(gameError));
+      setShowGame(false);
+    }
+  };
+
   const closeGame = () => {
     setShowGame(false);
     setGameQuiz(null);
+  };
+
+  /** Start a fresh quiz generator for the material behind a quiz summary. */
+  const regenerateQuiz = async (summary: QuizSummary) => {
+    const material = materials.find((m) => m.id === summary.material_id);
+    if (!material) {
+      setError('The original PDF for this quiz is no longer available.');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      // Clear existing quizzes for this material before generating a new one.
+      await deleteQuizzesForMaterial(material.id);
+      if (profileId !== null) {
+        await loadAll(profileId);
+      }
+    } catch (regenError: unknown) {
+      setError(getErrorMessage(regenError));
+    } finally {
+      setBusy(false);
+    }
+    openGenerator(material);
+  };
+
+  const removeQuiz = async (summary: QuizSummary) => {
+    if (profileId === null) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await deleteQuiz(summary.id);
+      await loadAll(profileId);
+    } catch (deleteError: unknown) {
+      setError(getErrorMessage(deleteError));
+    } finally {
+      setBusy(false);
+    }
   };
 
   const selectAnswer = (questionId: number, choice: string) => {
@@ -617,114 +695,234 @@ export default function LearningMaterialsScreen() {
             </View>
           ) : (
             <>
-              <View style={styles.listHeader}>
-                <View>
-                  <Text style={styles.sectionTitle}>Uploaded PDFs</Text>
-                  <Text style={styles.sectionCaption}>
-                    {materials.length} {materials.length === 1 ? 'material' : 'materials'}
+              {/* Segmented tab switcher */}
+              <View style={styles.segmented}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: tab === 'quizzes' }}
+                  onPress={() => setTab('quizzes')}
+                  style={[styles.segment, tab === 'quizzes' && styles.segmentActive]}>
+                  <Text style={[styles.segmentText, tab === 'quizzes' && styles.segmentTextActive]}>
+                    🎯 Quizzes {quizzes.length > 0 ? `(${quizzes.length})` : ''}
                   </Text>
-                </View>
-                <Pressable accessibilityRole="button" onPress={openForm} style={styles.addButton}>
-                  <Text style={styles.addButtonText}>＋ Upload PDF</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: tab === 'pdfs' }}
+                  onPress={() => setTab('pdfs')}
+                  style={[styles.segment, tab === 'pdfs' && styles.segmentActive]}>
+                  <Text style={[styles.segmentText, tab === 'pdfs' && styles.segmentTextActive]}>
+                    📄 PDFs {materials.length > 0 ? `(${materials.length})` : ''}
+                  </Text>
                 </Pressable>
               </View>
 
-              {materials.length === 0 && (
-                <View style={[styles.emptyCard, CardShadow]}>
-                  <Text style={styles.emptyTitle}>No materials yet</Text>
-                  <Text style={styles.emptyText}>
-                    Tap “Upload PDF” to add your first learning material.
-                  </Text>
-                </View>
-              )}
-
-              {materials.map((material) => (
-                <View key={material.id} style={[styles.card, CardShadow]}>
-                  <View style={styles.cardHeader}>
-                    <View style={styles.pdfIcon}>
-                      <Text style={styles.pdfIconText}>PDF</Text>
-                    </View>
-                    <View style={styles.cardCopy}>
-                      <Text style={styles.cardTitle}>{material.title}</Text>
-                      <Text style={styles.cardMeta}>
-                        {[material.subject_name, formatBytes(material.file_size)]
-                          .filter(Boolean)
-                          .join(' · ') || material.file_name}
+              {tab === 'quizzes' ? (
+                <>
+                  <View style={styles.listHeader}>
+                    <View>
+                      <Text style={styles.sectionTitle}>Your quizzes</Text>
+                      <Text style={styles.sectionCaption}>
+                        Take a quiz or play Quiz Blocks
                       </Text>
-                      <View style={styles.statusRow}>
-                        <View
-                          style={[
-                            styles.statusDot,
-                            { backgroundColor: STATUS_COLORS[material.processing_status] },
-                          ]}
-                        />
-                        <Text style={styles.statusText}>
-                          {STATUS_LABELS[material.processing_status]}
-                        </Text>
+                    </View>
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => {
+                        const firstReady = materials.find(
+                          (m) => m.processing_status === 'completed'
+                        );
+                        if (firstReady) {
+                          openGenerator(firstReady);
+                        } else {
+                          setTab('pdfs');
+                          setError('Upload a PDF first, then generate a quiz.');
+                        }
+                      }}
+                      style={styles.addButton}>
+                      <Text style={styles.addButtonText}>＋ New quiz</Text>
+                    </Pressable>
+                  </View>
+
+                  {quizzes.length === 0 && (
+                    <View style={[styles.emptyCard, CardShadow]}>
+                      <Text style={styles.emptyTitle}>No quizzes yet</Text>
+                      <Text style={styles.emptyText}>
+                        Upload a PDF, then tap “New quiz” to generate questions with AI.
+                      </Text>
+                    </View>
+                  )}
+
+                  {quizzes.map((quiz) => {
+                    const published = quiz.quiz_status === 'published';
+                    return (
+                      <View key={quiz.id} style={[styles.quizListItem, CardShadow]}>
+                        <View style={styles.quizCardTop}>
+                          <View style={styles.quizBadge}>
+                            <Text style={styles.quizBadgeText}>QUIZ</Text>
+                          </View>
+                          <View style={styles.cardCopy}>
+                            <Text style={styles.cardTitle}>{quiz.title}</Text>
+                            <Text style={styles.cardMeta}>
+                              {quiz.material_title ?? 'No source PDF'}
+                            </Text>
+                            <Text style={styles.quizMeta}>
+                              {quiz.question_count} questions
+                              {quiz.difficulty ? ` · ${quiz.difficulty}` : ''}
+                              {published ? ' · Ready' : ' · Draft'}
+                            </Text>
+                          </View>
+                        </View>
+
+                        <View style={styles.quizActions}>
+                          <Pressable
+                            accessibilityRole="button"
+                            disabled={busy}
+                            onPress={() => void openQuizById(quiz)}
+                            style={styles.quizPrimary}>
+                            <Text style={styles.quizPrimaryText}>Take quiz</Text>
+                          </Pressable>
+                          <Pressable
+                            accessibilityRole="button"
+                            disabled={busy}
+                            onPress={() => void openGameById(quiz)}
+                            style={styles.quizPlay}>
+                            <Text style={styles.quizPlayText}>🎮 Play Blocks</Text>
+                          </Pressable>
+                        </View>
+
+                        <View style={styles.quizSecondaryActions}>
+                          <Pressable
+                            accessibilityRole="button"
+                            disabled={busy}
+                            onPress={() => void regenerateQuiz(quiz)}
+                            style={styles.quizMinor}>
+                            <Text style={styles.quizMinorText}>New quiz</Text>
+                          </Pressable>
+                          <Pressable
+                            accessibilityRole="button"
+                            disabled={busy}
+                            onPress={() => void removeQuiz(quiz)}
+                            style={styles.quizMinor}>
+                            <Text style={[styles.quizMinorText, styles.danger]}>Delete</Text>
+                          </Pressable>
+                        </View>
+                      </View>
+                    );
+                  })}
+                </>
+              ) : (
+                <>
+                  <View style={styles.listHeader}>
+                    <View>
+                      <Text style={styles.sectionTitle}>Uploaded PDFs</Text>
+                      <Text style={styles.sectionCaption}>
+                        {materials.length} {materials.length === 1 ? 'material' : 'materials'}
+                      </Text>
+                    </View>
+                    <Pressable accessibilityRole="button" onPress={openForm} style={styles.addButton}>
+                      <Text style={styles.addButtonText}>＋ Upload PDF</Text>
+                    </Pressable>
+                  </View>
+
+                  {materials.length === 0 && (
+                    <View style={[styles.emptyCard, CardShadow]}>
+                      <Text style={styles.emptyTitle}>No materials yet</Text>
+                      <Text style={styles.emptyText}>
+                        Tap “Upload PDF” to add your first learning material.
+                      </Text>
+                    </View>
+                  )}
+
+                  {materials.map((material) => (
+                    <View key={material.id} style={[styles.card, CardShadow]}>
+                      <View style={styles.cardHeader}>
+                        <View style={styles.pdfIcon}>
+                          <Text style={styles.pdfIconText}>PDF</Text>
+                        </View>
+                        <View style={styles.cardCopy}>
+                          <Text style={styles.cardTitle}>{material.title}</Text>
+                          <Text style={styles.cardMeta}>
+                            {[material.subject_name, formatBytes(material.file_size)]
+                              .filter(Boolean)
+                              .join(' · ') || material.file_name}
+                          </Text>
+                          <View style={styles.statusRow}>
+                            <View
+                              style={[
+                                styles.statusDot,
+                                { backgroundColor: STATUS_COLORS[material.processing_status] },
+                              ]}
+                            />
+                            <Text style={styles.statusText}>
+                              {STATUS_LABELS[material.processing_status]}
+                            </Text>
+                          </View>
+                        </View>
+                      </View>
+                      <View style={styles.cardActions}>
+                        {material.processing_status === 'completed' && (
+                          <>
+                            <Pressable
+                              accessibilityRole="button"
+                              disabled={busy}
+                              onPress={() => void openQuizForMaterial(material)}
+                              style={[styles.cardAction, styles.quizAction]}>
+                              <Text style={[styles.cardActionText, styles.quizActionText]}>
+                                Take quiz
+                              </Text>
+                            </Pressable>
+                            <Pressable
+                              accessibilityRole="button"
+                              disabled={busy}
+                              onPress={() => openGenerator(material)}
+                              style={[styles.cardAction, styles.retryAction]}>
+                              <Text style={[styles.cardActionText, styles.retryText]}>
+                                New quiz
+                              </Text>
+                            </Pressable>
+                            <Pressable
+                              accessibilityRole="button"
+                              disabled={busy}
+                              onPress={() => void openGameForMaterial(material)}
+                              style={[styles.cardAction, styles.gameAction]}>
+                              <Text style={[styles.cardActionText, styles.gameActionText]}>
+                                🎮 Play
+                              </Text>
+                            </Pressable>
+                          </>
+                        )}
+                        {(material.processing_status === 'failed' ||
+                          material.processing_status === 'pending') && (
+                          <Pressable
+                            accessibilityRole="button"
+                            disabled={busy}
+                            onPress={() => void retrySync(material)}
+                            style={[styles.cardAction, styles.retryAction]}>
+                            <Text style={[styles.cardActionText, styles.retryText]}>
+                              {material.processing_status === 'failed' ? 'Retry sync' : 'Sync now'}
+                            </Text>
+                          </Pressable>
+                        )}
+                        <Pressable
+                          accessibilityRole="button"
+                          disabled={busy}
+                          onPress={() => void renameMaterial(material)}
+                          style={styles.cardAction}>
+                          <Text style={styles.cardActionText}>Rename</Text>
+                        </Pressable>
+                        <Pressable
+                          accessibilityRole="button"
+                          disabled={busy}
+                          onPress={() => void removeMaterial(material)}
+                          style={styles.cardAction}>
+                          <Text style={[styles.cardActionText, styles.danger]}>Delete</Text>
+                        </Pressable>
                       </View>
                     </View>
-                  </View>
-                  <View style={styles.cardActions}>
-                    {material.processing_status === 'completed' && (
-                      <>
-                        <Pressable
-                          accessibilityRole="button"
-                          disabled={busy}
-                          onPress={() => void openQuiz(material)}
-                          style={[styles.cardAction, styles.quizAction]}>
-                          <Text style={[styles.cardActionText, styles.quizActionText]}>
-                            Take quiz
-                          </Text>
-                        </Pressable>
-                        <Pressable
-                          accessibilityRole="button"
-                          disabled={busy}
-                          onPress={() => openGenerator(material)}
-                          style={[styles.cardAction, styles.retryAction]}>
-                          <Text style={[styles.cardActionText, styles.retryText]}>
-                            New quiz
-                          </Text>
-                        </Pressable>
-                        <Pressable
-                          accessibilityRole="button"
-                          disabled={busy}
-                          onPress={() => void openGame(material)}
-                          style={[styles.cardAction, styles.gameAction]}>
-                          <Text style={[styles.cardActionText, styles.gameActionText]}>
-                            🎮 Play
-                          </Text>
-                        </Pressable>
-                      </>
-                    )}
-                    {(material.processing_status === 'failed' ||
-                      material.processing_status === 'pending') && (
-                      <Pressable
-                        accessibilityRole="button"
-                        disabled={busy}
-                        onPress={() => void retrySync(material)}
-                        style={[styles.cardAction, styles.retryAction]}>
-                        <Text style={[styles.cardActionText, styles.retryText]}>
-                          {material.processing_status === 'failed' ? 'Retry sync' : 'Sync now'}
-                        </Text>
-                      </Pressable>
-                    )}
-                    <Pressable
-                      accessibilityRole="button"
-                      disabled={busy}
-                      onPress={() => void renameMaterial(material)}
-                      style={styles.cardAction}>
-                      <Text style={styles.cardActionText}>Rename</Text>
-                    </Pressable>
-                    <Pressable
-                      accessibilityRole="button"
-                      disabled={busy}
-                      onPress={() => void removeMaterial(material)}
-                      style={styles.cardAction}>
-                      <Text style={[styles.cardActionText, styles.danger]}>Delete</Text>
-                    </Pressable>
-                  </View>
-                </View>
-              ))}
+                  ))}
+                </>
+              )}
             </>
           )}
         </ScrollView>
@@ -1489,6 +1687,83 @@ const styles = StyleSheet.create({
   statusText: {
     color: Palette.muted,
     fontSize: 11,
+    fontWeight: '700',
+  },
+  quizListItem: {
+    backgroundColor: Palette.surface,
+    borderRadius: 22,
+    padding: 16,
+  },
+  quizCardTop: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 12,
+  },
+  quizBadge: {
+    alignItems: 'center',
+    backgroundColor: Palette.primaryTint,
+    borderRadius: 12,
+    height: 44,
+    justifyContent: 'center',
+    width: 44,
+  },
+  quizBadgeText: {
+    color: Palette.primaryDeep,
+    fontSize: 10,
+    fontWeight: '900',
+    letterSpacing: 0.5,
+  },
+  quizMeta: {
+    color: Palette.primaryDeep,
+    fontSize: 11,
+    fontWeight: '700',
+    marginTop: 3,
+  },
+  quizActions: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 14,
+  },
+  quizPrimary: {
+    alignItems: 'center',
+    backgroundColor: Palette.primary,
+    borderRadius: 14,
+    flex: 1,
+    justifyContent: 'center',
+    paddingVertical: 13,
+  },
+  quizPrimaryText: {
+    color: Palette.onPrimary,
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  quizPlay: {
+    alignItems: 'center',
+    backgroundColor: Palette.peachSoft,
+    borderRadius: 14,
+    flex: 1,
+    justifyContent: 'center',
+    paddingVertical: 13,
+  },
+  quizPlayText: {
+    color: '#B2602A',
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  quizSecondaryActions: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 10,
+  },
+  quizMinor: {
+    alignItems: 'center',
+    borderRadius: 10,
+    flex: 1,
+    paddingVertical: 8,
+  },
+  quizMinorText: {
+    color: Palette.muted,
+    fontSize: 12,
     fontWeight: '700',
   },
   cardActions: {

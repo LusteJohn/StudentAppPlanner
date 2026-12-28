@@ -98,6 +98,39 @@ export type QuizWithQuestions = {
   questions: QuizQuestion[];
 };
 
+/** A lightweight quiz summary for lists (no questions). */
+export type QuizSummary = {
+  id: number;
+  material_id: number | null;
+  subject_id: number | null;
+  title: string;
+  difficulty: string | null;
+  quiz_status: string;
+  question_count: number;
+  created_at: string;
+  material_title: string | null;
+};
+
+/** List all quizzes generated for a user, newest first. */
+export async function listQuizzesByUser(userId: number): Promise<QuizSummary[]> {
+  const database = await initializeDatabase();
+  return database.getAllAsync<QuizSummary>(
+    `SELECT q.id, q.material_id, q.subject_id, q.title, q.difficulty, q.quiz_status,
+            q.question_count, q.created_at, lm.title AS material_title
+     FROM quizzes q
+     LEFT JOIN learning_materials lm ON lm.id = q.material_id
+     WHERE q.user_id = ?
+     ORDER BY q.created_at DESC, q.id DESC`,
+    userId
+  );
+}
+
+/** Delete every quiz generated from a material (used before regenerating). */
+export async function deleteQuizzesForMaterial(materialId: number): Promise<void> {
+  const database = await initializeDatabase();
+  await database.runAsync('DELETE FROM quizzes WHERE material_id = ?', materialId);
+}
+
 /** Load the quiz (with questions + choices) generated for a material. */
 export async function getQuizForMaterial(materialId: number): Promise<QuizWithQuestions | null> {
   const database = await initializeDatabase();
