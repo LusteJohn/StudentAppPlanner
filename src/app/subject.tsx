@@ -254,6 +254,7 @@ export default function SubjectScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<number | null>(null);
+  const [subjectFilter, setSubjectFilter] = useState<'active' | 'archived'>('active');
   const [activities, setActivities] = useState<Record<number, SubjectActivity[]>>({});
   const [activityCounts, setActivityCounts] = useState<Record<number, SubjectActivityCounts>>({});
   const [assignTarget, setAssignTarget] = useState<Subject | null>(null);
@@ -584,6 +585,11 @@ export default function SubjectScreen() {
 
   const activeSubjects = subjects.filter((subject) => !subject.is_archived);
   const archivedSubjects = subjects.filter((subject) => subject.is_archived);
+  const visibleSubjects = subjectFilter === 'active' ? activeSubjects : archivedSubjects;
+  const totalActivities = Object.values(activityCounts).reduce(
+    (sum, counts) => sum + (counts?.total ?? 0),
+    0
+  );
 
   return (
     <View style={[styles.root, { backgroundColor: appearance.backgroundColor }]}>
@@ -618,64 +624,103 @@ export default function SubjectScreen() {
             </View>
           ) : (
             <>
-              <View style={styles.listHeader}>
-                <View>
-                  <Text style={styles.sectionTitle}>Active subjects</Text>
-                  <Text style={styles.sectionCaption}>
-                    {activeSubjects.length} {activeSubjects.length === 1 ? 'subject' : 'subjects'}
-                  </Text>
+              {/* Overview stats */}
+              <View style={styles.statsRow}>
+                <View style={[styles.statTile, CardShadow]}>
+                  <Text style={styles.statTileEmoji}>📚</Text>
+                  <Text style={styles.statTileValue}>{activeSubjects.length}</Text>
+                  <Text style={styles.statTileLabel}>Active</Text>
                 </View>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={openNew}
-                  style={styles.addButton}>
+                <View style={[styles.statTile, CardShadow]}>
+                  <Text style={styles.statTileValue}>{totalActivities}</Text>
+                  <Text style={styles.statTileLabel}>Activities</Text>
+                </View>
+                <View style={[styles.statTile, CardShadow]}>
+                  <Text style={styles.statTileValue}>{archivedSubjects.length}</Text>
+                  <Text style={styles.statTileLabel}>Archived</Text>
+                </View>
+              </View>
+
+              {/* Filter pills + add button */}
+              <View style={styles.filterRow}>
+                <View style={styles.filterPills}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: subjectFilter === 'active' }}
+                    onPress={() => setSubjectFilter('active')}
+                    style={[
+                      styles.filterPill,
+                      subjectFilter === 'active' && styles.filterPillActive,
+                    ]}>
+                    <Text
+                      style={[
+                        styles.filterPillText,
+                        subjectFilter === 'active' && styles.filterPillTextActive,
+                      ]}>
+                      Active
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: subjectFilter === 'archived' }}
+                    onPress={() => setSubjectFilter('archived')}
+                    style={[
+                      styles.filterPill,
+                      subjectFilter === 'archived' && styles.filterPillActive,
+                    ]}>
+                    <Text
+                      style={[
+                        styles.filterPillText,
+                        subjectFilter === 'archived' && styles.filterPillTextActive,
+                      ]}>
+                      Archived
+                    </Text>
+                  </Pressable>
+                </View>
+                <Pressable accessibilityRole="button" onPress={openNew} style={styles.addButton}>
                   <Text style={styles.addButtonText}>＋ Add</Text>
                 </Pressable>
               </View>
 
-              {activeSubjects.length === 0 && (
+              {visibleSubjects.length === 0 ? (
                 <View style={[styles.emptyCard, CardShadow]}>
-                  <Text style={styles.emptyTitle}>No active subjects</Text>
+                  <Text style={styles.emptyTitle}>
+                    {subjectFilter === 'active' ? 'No active subjects' : 'No archived subjects'}
+                  </Text>
                   <Text style={styles.emptyText}>
-                    Tap “Add” to create your first subject with a name, code, instructor and color.
+                    {subjectFilter === 'active'
+                      ? 'Tap “Add” to create your first subject with a name, code, instructor and color.'
+                      : 'Archived subjects will appear here. Tap a subject’s Archive button to store it.'}
                   </Text>
                 </View>
+              ) : (
+                visibleSubjects.map((subject) => (
+                  <SubjectCard
+                    key={subject.id}
+                    activities={activities[subject.id]}
+                    counts={activityCounts[subject.id]}
+                    expanded={expandedId === subject.id}
+                    onAssign={() => openAssign(subject)}
+                    onExam={() => void openExam(subject)}
+                    onDelete={() => void removeSubject(subject.id)}
+                    onEdit={() => openEdit(subject)}
+                    onToggleActivities={() => void toggleActivities(subject.id)}
+                    onToggleArchive={() => void toggleArchive(subject)}
+                    subject={subject}
+                  />
+                ))
               )}
 
-              {activeSubjects.map((subject) => (
-                <SubjectCard
-                  key={subject.id}
-                  activities={activities[subject.id]}
-                  expanded={expandedId === subject.id}
-                  onAssign={() => openAssign(subject)}
-                  onExam={() => void openExam(subject)}
-                  onDelete={() => void removeSubject(subject.id)}
-                  onEdit={() => openEdit(subject)}
-                  onToggleActivities={() => void toggleActivities(subject.id)}
-                  onToggleArchive={() => void toggleArchive(subject)}
-                  subject={subject}
-                />
-              ))}
-
-              {archivedSubjects.length > 0 && (
-                <>
-                  <Text style={[styles.sectionTitle, styles.archivedTitle]}>Archived</Text>
-                  {archivedSubjects.map((subject) => (
-                    <SubjectCard
-                      key={subject.id}
-                  activities={activities[subject.id]}
-                  counts={activityCounts[subject.id]}
-                      expanded={expandedId === subject.id}
-                      onAssign={() => openAssign(subject)}
-                  onExam={() => void openExam(subject)}
-                      onDelete={() => void removeSubject(subject.id)}
-                      onEdit={() => openEdit(subject)}
-                      onToggleActivities={() => void toggleActivities(subject.id)}
-                      onToggleArchive={() => void toggleArchive(subject)}
-                      subject={subject}
-                    />
-                  ))}
-                </>
+              {subjectFilter === 'active' && archivedSubjects.length > 0 && (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => setSubjectFilter('archived')}
+                  style={styles.archivedLink}>
+                  <Text style={styles.archivedLinkText}>
+                    {archivedSubjects.length} archived{' '}
+                    {archivedSubjects.length === 1 ? 'subject' : 'subjects'} — view
+                  </Text>
+                </Pressable>
               )}
             </>
           )}
@@ -1222,11 +1267,22 @@ function SubjectCard({
 }: SubjectCardProps) {
   const color = subject.color ?? Palette.primary;
   const archived = Boolean(subject.is_archived);
+  const total = counts?.total ?? 0;
 
   return (
     <View style={[styles.card, CardShadow]}>
-      <View style={styles.cardHeader}>
-        <View style={[styles.colorDot, { backgroundColor: color }]} />
+      <View style={[styles.colorStripe, { backgroundColor: color }]} />
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded }}
+        accessibilityLabel={`${subject.name} subject details`}
+        onPress={onToggleActivities}
+        style={styles.cardHeader}>
+        <View style={[styles.colorDot, { backgroundColor: color }]}>
+          <Text style={styles.colorDotText}>
+            {(subject.code || subject.name).slice(0, 2).toUpperCase()}
+          </Text>
+        </View>
         <View style={styles.cardCopy}>
           <Text style={styles.cardTitle}>{subject.name}</Text>
           <Text style={styles.cardMeta}>
@@ -1243,40 +1299,47 @@ function SubjectCard({
             <Text style={styles.badgeText}>Archived</Text>
           </View>
         )}
-      </View>
+        <Text style={[styles.chevron, expanded && styles.chevronOpen]}>›</Text>
+      </Pressable>
 
       <View style={styles.primaryActions}>
         <Pressable
           accessibilityLabel="Assign class, assignment or note"
           accessibilityRole="button"
           onPress={onAssign}
-          style={styles.primaryAction}>
-          <Text style={styles.primaryActionIcon}>＋</Text>
-          <Text style={styles.primaryActionText}>Assign</Text>
+          style={[styles.tileAction, { backgroundColor: Palette.primaryTint }]}>
+          <Text style={[styles.tileEmoji, { color: Palette.primary }]}>＋</Text>
+          <Text style={styles.tileLabel}>Assign</Text>
         </Pressable>
         <Pressable
           accessibilityLabel="Manage exams"
           accessibilityRole="button"
           onPress={onExam}
-          style={styles.primaryAction}>
-          <Text style={styles.primaryActionIcon}>◈</Text>
-          <Text style={styles.primaryActionText}>Exam</Text>
+          style={[styles.tileAction, { backgroundColor: Palette.peachSoft }]}>
+          <Text style={[styles.tileEmoji, { color: '#B2602A' }]}>◈</Text>
+          <Text style={styles.tileLabel}>Exam</Text>
         </Pressable>
         <Pressable
           accessibilityLabel="View activities"
           accessibilityRole="button"
           onPress={onToggleActivities}
-          style={[styles.primaryAction, expanded && styles.primaryActionActive]}>
-          <Text style={[styles.primaryActionIcon, expanded && styles.primaryActionTextActive]}>
+          style={[
+            styles.tileAction,
+            { backgroundColor: expanded ? Palette.primary : Palette.mintSoft },
+          ]}>
+          <Text
+            style={[
+              styles.tileEmoji,
+              { color: expanded ? Palette.onPrimary : Palette.mint },
+            ]}>
             ☰
           </Text>
-          <Text
-            style={[styles.primaryActionText, expanded && styles.primaryActionTextActive]}>
-            {expanded ? 'Hide' : 'Activities'}
+          <Text style={[styles.tileLabel, expanded && styles.tileLabelActive]}>
+            {expanded ? 'Hide' : 'Activity'}
           </Text>
-          {counts && counts.total > 0 && (
+          {total > 0 && (
             <View style={styles.countBadge}>
-              <Text style={styles.countBadgeText}>{counts.total}</Text>
+              <Text style={styles.countBadgeText}>{total}</Text>
             </View>
           )}
         </Pressable>
@@ -1287,19 +1350,21 @@ function SubjectCard({
           accessibilityRole="button"
           onPress={onEdit}
           style={styles.secondaryAction}>
-          <Text style={styles.secondaryActionText}>Edit</Text>
+          <Text style={styles.secondaryActionText}>✎ Edit</Text>
         </Pressable>
         <Pressable
           accessibilityRole="button"
           onPress={onToggleArchive}
           style={styles.secondaryAction}>
-          <Text style={styles.secondaryActionText}>{archived ? 'Unarchive' : 'Archive'}</Text>
+          <Text style={styles.secondaryActionText}>
+            {archived ? '↩ Unarchive' : '▢ Archive'}
+          </Text>
         </Pressable>
         <Pressable
           accessibilityRole="button"
           onPress={onDelete}
           style={styles.secondaryAction}>
-          <Text style={[styles.secondaryActionText, styles.danger]}>Delete</Text>
+          <Text style={[styles.secondaryActionText, styles.danger]}>✕ Delete</Text>
         </Pressable>
       </View>
 
@@ -1452,10 +1517,82 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '800',
   },
+  statsRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  statTile: {
+    alignItems: 'center',
+    backgroundColor: Palette.surface,
+    borderRadius: 18,
+    flex: 1,
+    paddingVertical: 12,
+  },
+  statTileEmoji: {
+    fontSize: 15,
+  },
+  statTileValue: {
+    color: Palette.ink,
+    fontSize: 20,
+    fontWeight: '900',
+  },
+  statTileLabel: {
+    color: Palette.muted,
+    fontSize: 10,
+    fontWeight: '700',
+    marginTop: 1,
+  },
+  filterRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  filterPills: {
+    backgroundColor: Palette.surfaceMuted,
+    borderRadius: 14,
+    flexDirection: 'row',
+    padding: 4,
+  },
+  filterPill: {
+    borderRadius: 11,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+  },
+  filterPillActive: {
+    backgroundColor: Palette.primary,
+  },
+  filterPillText: {
+    color: Palette.inkSoft,
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  filterPillTextActive: {
+    color: Palette.onPrimary,
+  },
+  archivedLink: {
+    alignItems: 'center',
+    paddingVertical: 6,
+  },
+  archivedLinkText: {
+    color: Palette.muted,
+    fontSize: 12,
+    fontWeight: '700',
+    textDecorationLine: 'underline',
+  },
   card: {
     backgroundColor: Palette.surface,
     borderRadius: 20,
+    overflow: 'hidden',
     padding: 15,
+    paddingLeft: 20,
+  },
+  colorStripe: {
+    bottom: 0,
+    left: 0,
+    position: 'absolute',
+    top: 0,
+    width: 6,
   },
   cardHeader: {
     alignItems: 'center',
@@ -1463,9 +1600,47 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   colorDot: {
-    borderRadius: 12,
-    height: 24,
-    width: 24,
+    alignItems: 'center',
+    borderRadius: 15,
+    height: 38,
+    justifyContent: 'center',
+    width: 38,
+  },
+  colorDotText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '900',
+  },
+  chevron: {
+    color: Palette.muted,
+    fontSize: 22,
+    fontWeight: '300',
+    marginLeft: 2,
+  },
+  chevronOpen: {
+    transform: [{ rotate: '90deg' }],
+  },
+  tileAction: {
+    alignItems: 'center',
+    borderRadius: 16,
+    flex: 1,
+    gap: 4,
+    justifyContent: 'center',
+    minHeight: 66,
+    paddingVertical: 10,
+    position: 'relative',
+  },
+  tileEmoji: {
+    fontSize: 18,
+    fontWeight: '900',
+  },
+  tileLabel: {
+    color: Palette.inkSoft,
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  tileLabelActive: {
+    color: Palette.onPrimary,
   },
   cardCopy: {
     flex: 1,
