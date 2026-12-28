@@ -336,6 +336,100 @@ CREATE INDEX IF NOT EXISTS idx_xp_events_user_created
 CREATE INDEX IF NOT EXISTS idx_user_achievements_user
   ON user_achievements(user_id);
 
+-- Quiz history & learning progress.
+-- One row per completed quiz attempt, denormalised for fast history listing.
+CREATE TABLE IF NOT EXISTS quiz_history (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  attempt_id INTEGER NOT NULL UNIQUE REFERENCES quiz_attempts(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+  quiz_id INTEGER NOT NULL REFERENCES quizzes(id) ON DELETE CASCADE,
+  subject_id INTEGER REFERENCES subjects(id) ON DELETE SET NULL,
+  material_id INTEGER REFERENCES learning_materials(id) ON DELETE SET NULL,
+  quiz_title TEXT NOT NULL,
+  game_mode TEXT,
+  total_questions INTEGER NOT NULL DEFAULT 0,
+  correct_answers INTEGER NOT NULL DEFAULT 0,
+  score REAL NOT NULL DEFAULT 0,
+  percentage REAL NOT NULL DEFAULT 0,
+  completed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- One row per answered question so the student can review correct/incorrect
+-- answers and explanations from history.
+CREATE TABLE IF NOT EXISTS quiz_history_answers (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  history_id INTEGER NOT NULL REFERENCES quiz_history(id) ON DELETE CASCADE,
+  question_id INTEGER REFERENCES quiz_questions(id) ON DELETE SET NULL,
+  question_text TEXT NOT NULL,
+  question_type TEXT NOT NULL DEFAULT 'multiple_choice',
+  selected_answer TEXT,
+  correct_answer TEXT,
+  is_correct INTEGER NOT NULL DEFAULT 0 CHECK (is_correct IN (0, 1)),
+  explanation TEXT,
+  source_topic TEXT,
+  source_page_start INTEGER,
+  source_page_end INTEGER,
+  response_time_seconds REAL
+);
+
+-- Per-topic proficiency, used to identify topics that need review.
+CREATE TABLE IF NOT EXISTS topic_progress (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+  subject_id INTEGER REFERENCES subjects(id) ON DELETE SET NULL,
+  topic TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  correct INTEGER NOT NULL DEFAULT 0,
+  last_reviewed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE (user_id, subject_id, topic)
+);
+
+-- Per-subject performance summary for the progress dashboard.
+CREATE TABLE IF NOT EXISTS subject_performance (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+  subject_id INTEGER NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+  quizzes_completed INTEGER NOT NULL DEFAULT 0,
+  total_questions INTEGER NOT NULL DEFAULT 0,
+  correct_answers INTEGER NOT NULL DEFAULT 0,
+  average_percentage REAL NOT NULL DEFAULT 0,
+  last_activity_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE (user_id, subject_id)
+);
+
+-- Game session history for any game mode (Quiz Blocks, Knowledge Rush, etc.).
+CREATE TABLE IF NOT EXISTS game_sessions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+  quiz_id INTEGER REFERENCES quizzes(id) ON DELETE SET NULL,
+  subject_id INTEGER REFERENCES subjects(id) ON DELETE SET NULL,
+  game_mode TEXT NOT NULL,
+  score INTEGER NOT NULL DEFAULT 0,
+  blocks_cleared INTEGER NOT NULL DEFAULT 0,
+  total_questions INTEGER NOT NULL DEFAULT 0,
+  best_combo INTEGER NOT NULL DEFAULT 0,
+  level_reached INTEGER NOT NULL DEFAULT 1,
+  xp_earned INTEGER NOT NULL DEFAULT 0,
+  duration_seconds INTEGER,
+  started_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  completed_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_quiz_history_user_completed
+  ON quiz_history(user_id, completed_at);
+CREATE INDEX IF NOT EXISTS idx_quiz_history_subject
+  ON quiz_history(subject_id);
+CREATE INDEX IF NOT EXISTS idx_quiz_history_answers_history
+  ON quiz_history_answers(history_id);
+CREATE INDEX IF NOT EXISTS idx_topic_progress_user
+  ON topic_progress(user_id, subject_id);
+CREATE INDEX IF NOT EXISTS idx_subject_performance_user
+  ON subject_performance(user_id);
+CREATE INDEX IF NOT EXISTS idx_game_sessions_user_started
+  ON game_sessions(user_id, started_at);
+
 CREATE INDEX IF NOT EXISTS idx_subjects_profile_id
   ON subjects(profile_id);
 CREATE INDEX IF NOT EXISTS idx_class_schedules_subject_weekday
