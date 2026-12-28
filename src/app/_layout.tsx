@@ -3,6 +3,7 @@ import { TabList, TabSlot, Tabs } from "expo-router/ui";
 import * as SplashScreen from "expo-splash-screen";
 import { useEffect } from "react";
 import { StyleSheet } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 
 import { AnimatedSplashOverlay } from "@/components/animated-icon";
 import { TabBar, TabButton, TabTrigger } from "@/components/bottom-nav";
@@ -46,16 +47,21 @@ export default function TabLayout() {
   }, []);
 
   return (
-    <ThemeProvider value={DefaultTheme}>
-      <AppearanceProvider>
-        <AnimatedSplashOverlay />
-        <RootTabs />
-      </AppearanceProvider>
-    </ThemeProvider>
+    <GestureHandlerRootView style={styles.root}>
+      <ThemeProvider value={DefaultTheme}>
+        <AppearanceProvider>
+          <AnimatedSplashOverlay />
+          <RootTabs />
+        </AppearanceProvider>
+      </ThemeProvider>
+    </GestureHandlerRootView>
   );
 }
 
 const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+  },
   slot: {
     height: "100%",
   },
