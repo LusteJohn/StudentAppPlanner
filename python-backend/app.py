@@ -129,7 +129,10 @@ async def generate_quiz(request: GenerateQuizRequest) -> dict[str, Any]:
     except AIConfigurationError as error:
         raise HTTPException(status_code=503, detail=str(error)) from error
     except AIRequestError as error:
-        raise HTTPException(status_code=502, detail=str(error)) from error
+        raise HTTPException(
+            status_code=502,
+            detail="The AI service returned an unexpected response. Please try again.",
+        ) from error
 
     return {"questions": questions, "difficulty": difficulty}
 
@@ -178,7 +181,10 @@ async def extract_and_quiz(
     except AIConfigurationError as error:
         raise HTTPException(status_code=503, detail=str(error)) from error
     except AIRequestError as error:
-        raise HTTPException(status_code=502, detail=str(error)) from error
+        raise HTTPException(
+            status_code=502,
+            detail="The AI service returned an unexpected response. Please try again.",
+        ) from error
 
     return {
         "file_name": file.filename,

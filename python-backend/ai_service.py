@@ -110,18 +110,37 @@ def build_prompt(
 
 
 def _extract_json(content: str) -> dict[str, Any]:
-    """Parse JSON from an AI reply, tolerating ```json fences."""
+    """Parse JSON from an AI reply, tolerating fences, prose and trailing commas."""
     content = content.strip()
     fenced = re.search(r"```(?:json)?\s*(.*?)```", content, re.DOTALL)
     if fenced:
         content = fenced.group(1).strip()
-    try:
-        return json.loads(content)
-    except json.JSONDecodeError:
-        match = re.search(r"\{.*\}", content, re.DOTALL)
-        if match:
-            return json.loads(match.group(0))
-        raise AIRequestError("The AI response was not valid JSON.")
+
+    candidates = [content]
+    match = re.search(r"\{.*\}", content, re.DOTALL)
+    if match:
+        candidates.append(match.group(0))
+
+    last_error: Exception | None = None
+    for candidate in candidates:
+        try:
+            parsed = json.loads(candidate)
+            if isinstance(parsed, dict):
+                return parsed
+        except json.JSONDecodeError as error:
+            last_error = error
+            # Retry after removing trailing commas before } or ].
+            try:
+                cleaned = re.sub(r",\s*([}\]])", r"\1", candidate)
+                parsed = json.loads(cleaned)
+                if isinstance(parsed, dict):
+                    return parsed
+            except json.JSONDecodeError:
+                pass
+
+    raise AIRequestError(
+        f"The AI response was not valid JSON. ({last_error})"
+    )
 
 
 GROQ_BASE_URL = "https://api.groq.com/openai/v1"
@@ -137,18 +156,25 @@ async def _call_openai(prompt: str, settings: Settings) -> str:
     model = settings.ai_model or (
         "openai/gpt-oss-20b" if settings.ai_provider.lower() == "groq" else "gpt-4o-mini"
     )
-    async with httpx.AsyncClient(timeout=120) as client:
+    # NOTE: We intentionally do NOT send response_format="json_object".
+    # Groq validates that flag strictly and returns a 400 (json_validate_failed)
+    # whenever the model emits anything it considers invalid JSON. We instead
+    # parse the reply ourselves in _extract_json, which tolerates fences/prose.
+    async with httpx.AsyncClient(timeout=180) as client:
         response = await client.post(
             f"{base}/chat/completions",
             headers={"Authorization": f"Bearer {settings.ai_api_key}"},
             json={
                 "model": model,
                 "messages": [
-                    {"role": "system", "content": "You output only valid JSON."},
+                    {
+                        "role": "system",
+                        "content": "You are a study assistant. You respond with a single valid JSON object and nothing else.",
+                    },
                     {"role": "user", "content": prompt},
                 ],
                 "temperature": 0.4,
-                "response_format": {"type": "json_object"},
+                "max_tokens": 4096,
             },
         )
     if response.status_code >= 400:
@@ -257,9 +283,16 @@ async def generate_questions(
         except AIRequestError:
             if questions:
                 break
-            # If JSON validation fails once, try again with a stronger reminder.
-            prompt += "\n\nIMPORTANT: respond with a single valid JSON object only."
-            batch = await _ask_ai(prompt, settings)
+            # Retry with a stronger JSON reminder before giving up.
+            retry_prompt = (
+                prompt
+                + "\n\nIMPORTANT: respond with a single valid JSON object only, "
+                "no markdown, no commentary, and escape all quotes inside strings."
+            )
+            try:
+                batch = await _ask_ai(retry_prompt, settings)
+            except AIRequestError:
+                break
 
         seen = {q["question_text"].lower() for q in questions}
         fresh = [q for q in batch if q["question_text"].lower() not in seen]
