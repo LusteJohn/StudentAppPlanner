@@ -34,6 +34,7 @@ import type {
   SubjectActivityCounts,
   SubjectInput,
 } from '@/backend/subject/subjectModel';
+import CalendarPicker from '@/components/calendar-picker';
 import { CardShadow, Palette } from '@/constants/theme';
 import { initializeDatabase } from '@/database';
 import { useAppearance } from '@/contexts/appearance-context';
@@ -988,13 +989,13 @@ export default function SubjectScreen() {
                     placeholder="Optional details"
                     value={assignForm.description}
                   />
-                  <FormField
-                    autoCapitalize="none"
-                    label="Due date (YYYY-MM-DD)"
-                    onChangeText={(due_at) => setAssignForm((c) => ({ ...c, due_at }))}
-                    placeholder="2026-01-15"
-                    value={assignForm.due_at}
-                  />
+                  <View style={styles.field}>
+                    <Text style={styles.fieldLabel}>Due date</Text>
+                    <CalendarPicker
+                      onChange={(due_at) => setAssignForm((c) => ({ ...c, due_at }))}
+                      value={assignForm.due_at}
+                    />
+                  </View>
                   <View style={styles.field}>
                     <Text style={styles.fieldLabel}>Priority</Text>
                     <View style={styles.segmented}>
