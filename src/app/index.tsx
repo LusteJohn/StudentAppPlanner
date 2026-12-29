@@ -4,14 +4,135 @@ import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { examinationRouter } from '@/backend/examination/router';
 import { gamificationRouter } from '@/backend/gamification/router';
 import type { GamificationSummary } from '@/backend/gamification/gamificationModel';
 import { listQuizzesByUser } from '@/backend/learningMaterial/quizPersistence';
 import { profileRouter } from '@/backend/profile/router';
 import type { StudentProfile } from '@/backend/profile/profileModel';
+import { classScheduleRouter } from '@/backend/schedule/router';
 import { subjectRouter } from '@/backend/subject/router';
 import { CardShadow, Palette } from '@/constants/theme';
 import { useAppearance } from '@/contexts/appearance-context';
+import { initializeDatabase } from '@/database';
+
+const WEEKDAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+type CalendarEntry = {
+  id: string;
+  kind: 'exam' | 'class' | 'assignment';
+  title: string;
+  dateLabel: string;
+  timeLabel: string | null;
+  detail: string | null;
+  sortKey: string;
+  color: string;
+  icon: 'clipboard' | 'time' | 'checkmark-done';
+};
+
+function formatDateLabel(date: Date): string {
+  return `${WEEKDAY_LABELS[date.getDay()]}, ${date.toLocaleString('en-US', {
+    month: 'short',
+    day: 'numeric',
+  })}`;
+}
+
+function daysUntilLabel(target: Date): string {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const targetDay = new Date(target);
+  targetDay.setHours(0, 0, 0, 0);
+  const diff = Math.round((targetDay.getTime() - today.getTime()) / (24 * 60 * 60 * 1000));
+  if (diff < 0) return 'Past';
+  if (diff === 0) return 'Today';
+  if (diff === 1) return 'Tomorrow';
+  return `In ${diff} days`;
+}
+
+/** Load upcoming exams, class schedules (recurring) and assignment due dates. */
+async function loadCalendarEntries(profileId: number): Promise<CalendarEntry[]> {
+  const entries: CalendarEntry[] = [];
+  const now = new Date();
+
+  const [exams, schedules] = await Promise.all([
+    examinationRouter.listByProfile(profileId).catch(() => []),
+    classScheduleRouter.listByProfile(profileId).catch(() => []),
+  ]);
+
+  for (const exam of exams) {
+    const date = new Date(`${exam.exam_date}T${exam.start_time ?? '00:00'}`);
+    if (Number.isNaN(date.getTime()) || date < new Date(now.getFullYear(), now.getMonth(), now.getDate())) {
+      continue;
+    }
+    entries.push({
+      id: `exam-${exam.id}`,
+      kind: 'exam',
+      title: exam.title,
+      dateLabel: formatDateLabel(date),
+      timeLabel: exam.start_time ?? null,
+      detail: `${exam.subject_name}${exam.location ? ` · ${exam.location}` : ''}`,
+      sortKey: `${exam.exam_date}T${exam.start_time ?? '00:00'}`,
+      color: Palette.primary,
+      icon: 'clipboard',
+    });
+  }
+
+  // Class schedules are weekly — materialise the next occurrence for each.
+  for (const schedule of schedules) {
+    const delta = (schedule.weekday - now.getDay() + 7) % 7;
+    const next = new Date(now);
+    next.setDate(now.getDate() + delta);
+    entries.push({
+      id: `class-${schedule.id}`,
+      kind: 'class',
+      title: schedule.subject_name,
+      dateLabel: formatDateLabel(next),
+      timeLabel: `${schedule.start_time}–${schedule.end_time}`,
+      detail: `Class${schedule.location ? ` · ${schedule.location}` : ''}`,
+      sortKey: `${next.toISOString().slice(0, 10)}T${schedule.start_time}`,
+      color: Palette.mint,
+      icon: 'time',
+    });
+  }
+
+  // Assignments — upcoming due dates from the database.
+  try {
+    const database = await initializeDatabase();
+    const assignments = await database.getAllAsync<{
+      id: number;
+      title: string;
+      due_at: string | null;
+      subject_name: string | null;
+    }>(
+      `SELECT a.id, a.title, a.due_at, s.name AS subject_name
+       FROM assignments a
+       LEFT JOIN subjects s ON s.id = a.subject_id
+       WHERE s.profile_id = ? AND a.status != 'completed' AND a.due_at IS NOT NULL
+       ORDER BY a.due_at ASC`,
+      profileId
+    );
+    for (const assignment of assignments) {
+      const date = new Date(assignment.due_at as string);
+      if (Number.isNaN(date.getTime())) continue;
+      if (date < new Date(now.getFullYear(), now.getMonth(), now.getDate())) continue;
+      entries.push({
+        id: `assignment-${assignment.id}`,
+        kind: 'assignment',
+        title: assignment.title,
+        dateLabel: formatDateLabel(date),
+        timeLabel: null,
+        detail: `Assignment${assignment.subject_name ? ` · ${assignment.subject_name}` : ''}`,
+        sortKey: `${assignment.due_at}`,
+        color: Palette.peach,
+        icon: 'checkmark-done',
+      });
+    }
+  } catch {
+    // Assignments are best-effort.
+  }
+
+  return entries.sort((a, b) => a.sortKey.localeCompare(b.sortKey));
+}
 
 function initials(name: string): string {
   return name
@@ -69,19 +190,22 @@ export default function HomeScreen() {
   const [subjectCount, setSubjectCount] = useState<number | null>(null);
   const [quizCount, setQuizCount] = useState<number | null>(null);
   const [summary, setSummary] = useState<GamificationSummary | null>(null);
+  const [calendarEntries, setCalendarEntries] = useState<CalendarEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const loadDashboard = useCallback(async (userId: number) => {
     try {
-      const [subjects, quizzes, gam] = await Promise.all([
+      const [subjects, quizzes, gam, calendar] = await Promise.all([
         subjectRouter.list({ profileId: userId, includeArchived: false }),
         listQuizzesByUser(userId),
         gamificationRouter.getSummary(userId).catch(() => null),
+        loadCalendarEntries(userId).catch(() => []),
       ]);
       setSubjectCount(subjects.length);
       setQuizCount(quizzes.length);
       setSummary(gam);
+      setCalendarEntries(calendar);
     } catch {
       // Dashboard stats are best-effort.
     }
@@ -240,6 +364,67 @@ export default function HomeScreen() {
               </Link>
             ))}
           </View>
+
+          {/* Calendar — upcoming exams, classes and assignments */}
+          <View style={styles.calendarHeader}>
+            <View>
+              <Text style={styles.sectionTitle}>Upcoming</Text>
+              <Text style={styles.sectionCaption}>Exams, classes & assignments</Text>
+            </View>
+            <View style={styles.calendarIcon}>
+              <Ionicons name="calendar" size={18} color={Palette.primary} />
+            </View>
+          </View>
+
+          {calendarEntries.length === 0 ? (
+            <View style={styles.calendarEmpty}>
+              <Ionicons name="calendar-outline" size={22} color={Palette.muted} />
+              <Text style={styles.calendarEmptyText}>
+                Nothing scheduled yet. Add exams, classes, or assignments in Subjects.
+              </Text>
+            </View>
+          ) : (
+            <View style={styles.calendarCard}>
+              {calendarEntries.slice(0, 6).map((entry, index) => {
+                const date = new Date(entry.sortKey);
+                return (
+                  <View key={entry.id}>
+                    {index > 0 && <View style={styles.calendarDivider} />}
+                    <View style={styles.calendarRow}>
+                      <View style={[styles.calendarDot, { backgroundColor: entry.color }]}>
+                        <Ionicons name={entry.icon} size={14} color="#FFFFFF" />
+                      </View>
+                      <View style={styles.calendarContent}>
+                        <Text style={styles.calendarTitle} numberOfLines={1}>
+                          {entry.title}
+                        </Text>
+                        <Text style={styles.calendarMeta} numberOfLines={1}>
+                          {entry.detail}
+                        </Text>
+                      </View>
+                      <View style={styles.calendarRight}>
+                        <Text style={styles.calendarDate}>{entry.dateLabel}</Text>
+                        {entry.timeLabel ? (
+                          <Text style={styles.calendarTime}>{entry.timeLabel}</Text>
+                        ) : (
+                          <Text style={styles.calendarTime}>
+                            {entry.kind === 'assignment'
+                              ? daysUntilLabel(date)
+                              : entry.timeLabel}
+                          </Text>
+                        )}
+                      </View>
+                    </View>
+                  </View>
+                );
+              })}
+              {calendarEntries.length > 6 && (
+                <Text style={styles.calendarMore}>
+                  +{calendarEntries.length - 6} more on your calendar
+                </Text>
+              )}
+            </View>
+          )}
 
           {/* Big action banner */}
           <Link href="/learning-materials" asChild>
@@ -592,6 +777,93 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '600',
     marginTop: 2,
+    textAlign: 'center',
+  },
+  calendarHeader: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: 4,
+  },
+  calendarIcon: {
+    alignItems: 'center',
+    backgroundColor: Palette.primaryTint,
+    borderRadius: 14,
+    height: 34,
+    justifyContent: 'center',
+    width: 34,
+  },
+  calendarEmpty: {
+    alignItems: 'center',
+    backgroundColor: Palette.surface,
+    borderRadius: 20,
+    flexDirection: 'row',
+    gap: 10,
+    padding: 16,
+  },
+  calendarEmptyText: {
+    color: Palette.muted,
+    flex: 1,
+    fontSize: 12,
+    lineHeight: 17,
+  },
+  calendarCard: {
+    backgroundColor: Palette.surface,
+    borderRadius: 20,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    ...CardShadow,
+  },
+  calendarDivider: {
+    backgroundColor: Palette.border,
+    height: StyleSheet.hairlineWidth,
+  },
+  calendarRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 12,
+    paddingVertical: 11,
+  },
+  calendarDot: {
+    alignItems: 'center',
+    borderRadius: 13,
+    height: 30,
+    justifyContent: 'center',
+    width: 30,
+  },
+  calendarContent: {
+    flex: 1,
+  },
+  calendarTitle: {
+    color: Palette.ink,
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  calendarMeta: {
+    color: Palette.muted,
+    fontSize: 11,
+    marginTop: 2,
+  },
+  calendarRight: {
+    alignItems: 'flex-end',
+  },
+  calendarDate: {
+    color: Palette.ink,
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  calendarTime: {
+    color: Palette.muted,
+    fontSize: 10,
+    fontWeight: '600',
+    marginTop: 2,
+  },
+  calendarMore: {
+    color: Palette.muted,
+    fontSize: 11,
+    fontWeight: '700',
+    paddingBottom: 10,
+    paddingTop: 4,
     textAlign: 'center',
   },
   banner: {
