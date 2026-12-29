@@ -1,3 +1,4 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -298,7 +299,7 @@ export default function ProfileScreen() {
                 </Text>
               </View>
               <View style={[styles.headerBadge, { backgroundColor: colors.surface }]}>
-                <Text style={styles.headerBadgeEmoji}>✦</Text>
+                <Ionicons name="person-circle" size={24} color={colors.lavender} />
               </View>
             </View>
 
@@ -315,7 +316,7 @@ export default function ProfileScreen() {
                     {profiles.length} {profiles.length === 1 ? 'profile' : 'profiles'}
                   </Text>
                 </View>
-                <Text style={styles.heroStar}>✦</Text>
+                <Ionicons name="sparkles" size={20} color="#FFE09C" />
               </View>
             </View>
 
@@ -352,7 +353,7 @@ export default function ProfileScreen() {
 
                 <View style={styles.gamifyStatsRow}>
                   <View style={styles.gamifyStat}>
-                    <Text style={styles.gamifyStatEmoji}>🔥</Text>
+                    <Ionicons name="flame" size={17} color={Palette.peach} />
                     <Text style={[styles.gamifyStatValue, { color: colors.text }]}>
                       {summary.currentStreak}
                     </Text>
@@ -361,7 +362,7 @@ export default function ProfileScreen() {
                     </Text>
                   </View>
                   <View style={styles.gamifyStat}>
-                    <Text style={styles.gamifyStatEmoji}>🏅</Text>
+                    <Ionicons name="medal" size={17} color={Palette.primary} />
                     <Text style={[styles.gamifyStatValue, { color: colors.text }]}>
                       {summary.unlockedAchievements.length}
                     </Text>
@@ -370,7 +371,7 @@ export default function ProfileScreen() {
                     </Text>
                   </View>
                   <View style={styles.gamifyStat}>
-                    <Text style={styles.gamifyStatEmoji}>⚡</Text>
+                    <Ionicons name="flash" size={17} color={Palette.sky} />
                     <Text style={[styles.gamifyStatValue, { color: colors.text }]}>
                       {summary.todayXp}
                     </Text>
@@ -392,7 +393,11 @@ export default function ProfileScreen() {
                           styles.gamifyBadge,
                           unlocked ? styles.gamifyBadgeUnlocked : styles.gamifyBadgeLocked,
                         ]}>
-                        <Text style={styles.gamifyBadgeIcon}>{achievement.icon ?? '🏆'}</Text>
+                        <Ionicons
+                          name="medal"
+                          size={22}
+                          color={unlocked ? Palette.primary : Palette.muted}
+                        />
                         <Text
                           style={[
                             styles.gamifyBadgeTitle,
@@ -451,7 +456,7 @@ export default function ProfileScreen() {
             ) : profiles.length === 0 ? (
               <View style={[styles.emptyCard, { backgroundColor: colors.surface }]}>
                 <View style={[styles.emptyIcon, { backgroundColor: colors.orangeSoft }]}>
-                  <Text style={styles.emptyEmoji}>✎</Text>
+                  <Ionicons name="create-outline" size={22} color={colors.orange} />
                 </View>
                 <Text style={[styles.emptyTitle, { color: appearance.boxTextColor }]}>
                   A little about you
@@ -510,7 +515,7 @@ export default function ProfileScreen() {
                         </Text>
                       </View>
                       <View style={[styles.profileMarker, { backgroundColor: colors.orangeSoft }]}>
-                        <Text style={[styles.profileMarkerText, { color: colors.orange }]}>✦</Text>
+                        <Ionicons name="person" size={14} color={colors.orange} />
                       </View>
                     </View>
 

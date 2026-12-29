@@ -1,3 +1,4 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { Directory, File, Paths } from 'expo-file-system';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -702,8 +703,13 @@ export default function LearningMaterialsScreen() {
                   accessibilityState={{ selected: tab === 'quizzes' }}
                   onPress={() => setTab('quizzes')}
                   style={[styles.segment, tab === 'quizzes' && styles.segmentActive]}>
+                  <Ionicons
+                    name="trophy"
+                    size={15}
+                    color={tab === 'quizzes' ? Palette.onPrimary : Palette.inkSoft}
+                  />
                   <Text style={[styles.segmentText, tab === 'quizzes' && styles.segmentTextActive]}>
-                    🎯 Quizzes {quizzes.length > 0 ? `(${quizzes.length})` : ''}
+                    Quizzes {quizzes.length > 0 ? `(${quizzes.length})` : ''}
                   </Text>
                 </Pressable>
                 <Pressable
@@ -711,8 +717,13 @@ export default function LearningMaterialsScreen() {
                   accessibilityState={{ selected: tab === 'pdfs' }}
                   onPress={() => setTab('pdfs')}
                   style={[styles.segment, tab === 'pdfs' && styles.segmentActive]}>
+                  <Ionicons
+                    name="document-text"
+                    size={15}
+                    color={tab === 'pdfs' ? Palette.onPrimary : Palette.inkSoft}
+                  />
                   <Text style={[styles.segmentText, tab === 'pdfs' && styles.segmentTextActive]}>
-                    📄 PDFs {materials.length > 0 ? `(${materials.length})` : ''}
+                    PDFs {materials.length > 0 ? `(${materials.length})` : ''}
                   </Text>
                 </Pressable>
               </View>
@@ -740,7 +751,8 @@ export default function LearningMaterialsScreen() {
                         }
                       }}
                       style={styles.addButton}>
-                      <Text style={styles.addButtonText}>＋ New quiz</Text>
+                      <Ionicons name="add" size={16} color={Palette.onPrimary} />
+                      <Text style={styles.addButtonText}>New quiz</Text>
                     </Pressable>
                   </View>
 
@@ -780,6 +792,7 @@ export default function LearningMaterialsScreen() {
                             disabled={busy}
                             onPress={() => void openQuizById(quiz)}
                             style={styles.quizPrimary}>
+                            <Ionicons name="play" size={15} color={Palette.onPrimary} />
                             <Text style={styles.quizPrimaryText}>Take quiz</Text>
                           </Pressable>
                           <Pressable
@@ -787,7 +800,8 @@ export default function LearningMaterialsScreen() {
                             disabled={busy}
                             onPress={() => void openGameById(quiz)}
                             style={styles.quizPlay}>
-                            <Text style={styles.quizPlayText}>🎮 Play Blocks</Text>
+                            <Ionicons name="game-controller" size={15} color="#B2602A" />
+                            <Text style={styles.quizPlayText}>Play Blocks</Text>
                           </Pressable>
                         </View>
 
@@ -797,6 +811,7 @@ export default function LearningMaterialsScreen() {
                             disabled={busy}
                             onPress={() => void regenerateQuiz(quiz)}
                             style={styles.quizMinor}>
+                            <Ionicons name="refresh" size={14} color={Palette.muted} />
                             <Text style={styles.quizMinorText}>New quiz</Text>
                           </Pressable>
                           <Pressable
@@ -804,6 +819,7 @@ export default function LearningMaterialsScreen() {
                             disabled={busy}
                             onPress={() => void removeQuiz(quiz)}
                             style={styles.quizMinor}>
+                            <Ionicons name="trash-outline" size={14} color="#D9557A" />
                             <Text style={[styles.quizMinorText, styles.danger]}>Delete</Text>
                           </Pressable>
                         </View>
@@ -821,7 +837,8 @@ export default function LearningMaterialsScreen() {
                       </Text>
                     </View>
                     <Pressable accessibilityRole="button" onPress={openForm} style={styles.addButton}>
-                      <Text style={styles.addButtonText}>＋ Upload PDF</Text>
+                      <Ionicons name="add" size={16} color={Palette.onPrimary} />
+                      <Text style={styles.addButtonText}>Upload PDF</Text>
                     </Pressable>
                   </View>
 
@@ -868,6 +885,7 @@ export default function LearningMaterialsScreen() {
                               disabled={busy}
                               onPress={() => void openQuizForMaterial(material)}
                               style={[styles.cardAction, styles.quizAction]}>
+                              <Ionicons name="play" size={14} color={Palette.onPrimary} />
                               <Text style={[styles.cardActionText, styles.quizActionText]}>
                                 Take quiz
                               </Text>
@@ -877,6 +895,7 @@ export default function LearningMaterialsScreen() {
                               disabled={busy}
                               onPress={() => openGenerator(material)}
                               style={[styles.cardAction, styles.retryAction]}>
+                              <Ionicons name="refresh" size={14} color={Palette.primaryDeep} />
                               <Text style={[styles.cardActionText, styles.retryText]}>
                                 New quiz
                               </Text>
@@ -886,8 +905,9 @@ export default function LearningMaterialsScreen() {
                               disabled={busy}
                               onPress={() => void openGameForMaterial(material)}
                               style={[styles.cardAction, styles.gameAction]}>
+                              <Ionicons name="game-controller" size={14} color="#B2602A" />
                               <Text style={[styles.cardActionText, styles.gameActionText]}>
-                                🎮 Play
+                                Play
                               </Text>
                             </Pressable>
                           </>
@@ -899,6 +919,7 @@ export default function LearningMaterialsScreen() {
                             disabled={busy}
                             onPress={() => void retrySync(material)}
                             style={[styles.cardAction, styles.retryAction]}>
+                            <Ionicons name="cloud-upload" size={14} color={Palette.primaryDeep} />
                             <Text style={[styles.cardActionText, styles.retryText]}>
                               {material.processing_status === 'failed' ? 'Retry sync' : 'Sync now'}
                             </Text>
@@ -909,6 +930,7 @@ export default function LearningMaterialsScreen() {
                           disabled={busy}
                           onPress={() => void renameMaterial(material)}
                           style={styles.cardAction}>
+                          <Ionicons name="create-outline" size={14} color={Palette.primaryDeep} />
                           <Text style={styles.cardActionText}>Rename</Text>
                         </Pressable>
                         <Pressable
@@ -916,6 +938,7 @@ export default function LearningMaterialsScreen() {
                           disabled={busy}
                           onPress={() => void removeMaterial(material)}
                           style={styles.cardAction}>
+                          <Ionicons name="trash-outline" size={14} color="#D9557A" />
                           <Text style={[styles.cardActionText, styles.danger]}>Delete</Text>
                         </Pressable>
                       </View>
@@ -962,8 +985,13 @@ export default function LearningMaterialsScreen() {
                 accessibilityRole="button"
                 onPress={() => void pickPdf()}
                 style={styles.pickButton}>
+                <Ionicons
+                  name={picked ? 'checkmark-circle' : 'add-circle-outline'}
+                  size={16}
+                  color={Palette.primaryDeep}
+                />
                 <Text style={styles.pickButtonText}>
-                  {picked ? `✓ ${picked.name}` : '＋ Choose PDF file'}
+                  {picked ? picked.name : 'Choose PDF file'}
                 </Text>
               </Pressable>
 
@@ -1491,7 +1519,10 @@ export default function LearningMaterialsScreen() {
           <View style={styles.modalCard}>
             <View style={styles.formHeading}>
               <View style={styles.formHeadingText}>
-                <Text style={styles.formTitle}>🎮 Quiz Blocks</Text>
+                <View style={styles.titleRow}>
+                  <Ionicons name="game-controller" size={18} color={Palette.primaryDeep} />
+                  <Text style={styles.formTitle}>Quiz Blocks</Text>
+                </View>
                 <Text style={styles.formCaption}>
                   {gameQuiz?.title ?? 'Loading quiz…'}
                 </Text>
@@ -1627,8 +1658,11 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   addButton: {
+    alignItems: 'center',
     backgroundColor: Palette.primary,
     borderRadius: 16,
+    flexDirection: 'row',
+    gap: 4,
     paddingHorizontal: 16,
     paddingVertical: 10,
   },
@@ -1729,6 +1763,8 @@ const styles = StyleSheet.create({
     backgroundColor: Palette.primary,
     borderRadius: 14,
     flex: 1,
+    flexDirection: 'row',
+    gap: 5,
     justifyContent: 'center',
     paddingVertical: 13,
   },
@@ -1742,6 +1778,8 @@ const styles = StyleSheet.create({
     backgroundColor: Palette.peachSoft,
     borderRadius: 14,
     flex: 1,
+    flexDirection: 'row',
+    gap: 5,
     justifyContent: 'center',
     paddingVertical: 13,
   },
@@ -1759,6 +1797,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderRadius: 10,
     flex: 1,
+    flexDirection: 'row',
+    gap: 4,
+    justifyContent: 'center',
     paddingVertical: 8,
   },
   quizMinorText: {
@@ -1772,8 +1813,11 @@ const styles = StyleSheet.create({
     marginTop: 12,
   },
   cardAction: {
+    alignItems: 'center',
     backgroundColor: Palette.surfaceMuted,
     borderRadius: 12,
+    flexDirection: 'row',
+    gap: 4,
     paddingHorizontal: 14,
     paddingVertical: 8,
   },
@@ -1917,6 +1961,11 @@ const styles = StyleSheet.create({
   formHeadingText: {
     flex: 1,
   },
+  titleRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 6,
+  },
   formTitle: {
     color: Palette.ink,
     fontSize: 18,
@@ -1952,6 +2001,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: Palette.primaryTint,
     borderRadius: 14,
+    flexDirection: 'row',
+    gap: 6,
+    justifyContent: 'center',
     paddingVertical: 14,
   },
   pickButtonText: {
@@ -2044,6 +2096,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderRadius: 10,
     flex: 1,
+    flexDirection: 'row',
+    gap: 5,
+    justifyContent: 'center',
     paddingVertical: 9,
   },
   segmentActive: {

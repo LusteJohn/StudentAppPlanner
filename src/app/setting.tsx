@@ -1,3 +1,4 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -94,7 +95,9 @@ export default function SettingScreen() {
                     <Text style={[styles.optionLabel, { color: appearance.boxTextColor }]}>
                       {preset.label}
                     </Text>
-                    {selected && <Text style={[styles.checkmark, { color: Palette.primary }]}>✓</Text>}
+                    {selected && (
+                      <Ionicons name="checkmark-circle" size={18} color={Palette.primary} />
+                    )}
                   </Pressable>
                 );
               })}
@@ -139,7 +142,9 @@ export default function SettingScreen() {
                     <Text style={[styles.optionLabel, { color: appearance.boxTextColor }]}>
                       {preset.label}
                     </Text>
-                    {selected && <Text style={[styles.checkmark, { color: Palette.primary }]}>✓</Text>}
+                    {selected && (
+                      <Ionicons name="checkmark-circle" size={18} color={Palette.primary} />
+                    )}
                   </Pressable>
                 );
               })}
