@@ -1,3 +1,4 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -627,7 +628,7 @@ export default function SubjectScreen() {
               {/* Overview stats */}
               <View style={styles.statsRow}>
                 <View style={[styles.statTile, CardShadow]}>
-                  <Text style={styles.statTileEmoji}>📚</Text>
+                  <Ionicons name="albums" size={16} color={Palette.primary} />
                   <Text style={styles.statTileValue}>{activeSubjects.length}</Text>
                   <Text style={styles.statTileLabel}>Active</Text>
                 </View>
@@ -678,7 +679,8 @@ export default function SubjectScreen() {
                   </Pressable>
                 </View>
                 <Pressable accessibilityRole="button" onPress={openNew} style={styles.addButton}>
-                  <Text style={styles.addButtonText}>＋ Add</Text>
+                  <Ionicons name="add" size={16} color={Palette.onPrimary} />
+                  <Text style={styles.addButtonText}>Add</Text>
                 </Pressable>
               </View>
 
@@ -1116,7 +1118,7 @@ export default function SubjectScreen() {
                         disabled={busy}
                         onPress={() => void removeExam(exam.id)}
                         style={styles.examDelete}>
-                        <Text style={styles.danger}>✕</Text>
+                        <Ionicons name="close-circle" size={22} color="#D9557A" />
                       </Pressable>
                     </View>
                   ))}
@@ -1299,7 +1301,9 @@ function SubjectCard({
             <Text style={styles.badgeText}>Archived</Text>
           </View>
         )}
-        <Text style={[styles.chevron, expanded && styles.chevronOpen]}>›</Text>
+        <View style={[styles.chevron, expanded && styles.chevronOpen]}>
+          <Ionicons name="chevron-forward" size={20} color={Palette.muted} />
+        </View>
       </Pressable>
 
       <View style={styles.primaryActions}>
@@ -1308,7 +1312,7 @@ function SubjectCard({
           accessibilityRole="button"
           onPress={onAssign}
           style={[styles.tileAction, { backgroundColor: Palette.primaryTint }]}>
-          <Text style={[styles.tileEmoji, { color: Palette.primary }]}>＋</Text>
+          <Ionicons name="add" size={20} color={Palette.primary} />
           <Text style={styles.tileLabel}>Assign</Text>
         </Pressable>
         <Pressable
@@ -1316,7 +1320,7 @@ function SubjectCard({
           accessibilityRole="button"
           onPress={onExam}
           style={[styles.tileAction, { backgroundColor: Palette.peachSoft }]}>
-          <Text style={[styles.tileEmoji, { color: '#B2602A' }]}>◈</Text>
+          <Ionicons name="clipboard" size={20} color="#B2602A" />
           <Text style={styles.tileLabel}>Exam</Text>
         </Pressable>
         <Pressable
@@ -1327,13 +1331,11 @@ function SubjectCard({
             styles.tileAction,
             { backgroundColor: expanded ? Palette.primary : Palette.mintSoft },
           ]}>
-          <Text
-            style={[
-              styles.tileEmoji,
-              { color: expanded ? Palette.onPrimary : Palette.mint },
-            ]}>
-            ☰
-          </Text>
+          <Ionicons
+            name="albums"
+            size={20}
+            color={expanded ? Palette.onPrimary : Palette.mint}
+          />
           <Text style={[styles.tileLabel, expanded && styles.tileLabelActive]}>
             {expanded ? 'Hide' : 'Activity'}
           </Text>
@@ -1350,21 +1352,24 @@ function SubjectCard({
           accessibilityRole="button"
           onPress={onEdit}
           style={styles.secondaryAction}>
-          <Text style={styles.secondaryActionText}>✎ Edit</Text>
+          <Ionicons name="create-outline" size={15} color={Palette.muted} />
+          <Text style={styles.secondaryActionText}>Edit</Text>
         </Pressable>
         <Pressable
           accessibilityRole="button"
           onPress={onToggleArchive}
           style={styles.secondaryAction}>
+          <Ionicons name="archive-outline" size={15} color={Palette.muted} />
           <Text style={styles.secondaryActionText}>
-            {archived ? '↩ Unarchive' : '▢ Archive'}
+            {archived ? 'Unarchive' : 'Archive'}
           </Text>
         </Pressable>
         <Pressable
           accessibilityRole="button"
           onPress={onDelete}
           style={styles.secondaryAction}>
-          <Text style={[styles.secondaryActionText, styles.danger]}>✕ Delete</Text>
+          <Ionicons name="trash-outline" size={15} color="#D9557A" />
+          <Text style={[styles.secondaryActionText, styles.danger]}>Delete</Text>
         </Pressable>
       </View>
 
@@ -1507,8 +1512,11 @@ const styles = StyleSheet.create({
     marginTop: 12,
   },
   addButton: {
+    alignItems: 'center',
     backgroundColor: Palette.primary,
     borderRadius: 16,
+    flexDirection: 'row',
+    gap: 4,
     paddingHorizontal: 16,
     paddingVertical: 10,
   },
@@ -1527,9 +1535,6 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     flex: 1,
     paddingVertical: 12,
-  },
-  statTileEmoji: {
-    fontSize: 15,
   },
   statTileValue: {
     color: Palette.ink,
@@ -1612,9 +1617,8 @@ const styles = StyleSheet.create({
     fontWeight: '900',
   },
   chevron: {
-    color: Palette.muted,
-    fontSize: 22,
-    fontWeight: '300',
+    alignItems: 'center',
+    justifyContent: 'center',
     marginLeft: 2,
   },
   chevronOpen: {
@@ -1629,10 +1633,6 @@ const styles = StyleSheet.create({
     minHeight: 66,
     paddingVertical: 10,
     position: 'relative',
-  },
-  tileEmoji: {
-    fontSize: 18,
-    fontWeight: '900',
   },
   tileLabel: {
     color: Palette.inkSoft,
@@ -1708,6 +1708,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderRadius: 10,
     flex: 1,
+    flexDirection: 'row',
+    gap: 4,
+    justifyContent: 'center',
     paddingVertical: 7,
   },
   secondaryActionText: {
